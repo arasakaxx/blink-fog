@@ -81,8 +81,9 @@ class LiveSource {
 class ReplaySource {
   constructor(data, on) { this.data = data; this.on = on; }
 
-  async start() {
-    const { samples, flags } = this.data; const t0 = performance.now(); let i = 0; let f = 0; let base = 0;
+  // Starts at `from` ms into the recording, a little before a long wait, then goes round.
+  async start(from = 90000) {
+    const { samples, flags } = this.data; let i = samples.findIndex(([t]) => t >= from); if (i < 0) i = 0; const t0 = performance.now() - samples[i][0]; let f = Math.max(0, flags.findIndex((t) => t >= samples[i][0])); let base = 0;
     const length = samples.at(-1)[0] + 33;
     this.on.status({ ok: true, text: '' });
     this.timer = setInterval(() => {

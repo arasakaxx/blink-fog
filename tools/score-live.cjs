@@ -1,6 +1,6 @@
 // node tools/score-live.cjs truth.json live-test.json : accuracy and delay of the running app against hand labels.
 // Delay = from the camera picture where the lids start to close, to the app acting on the blink.
-const fs = require('fs'); const [truth, run] = process.argv.slice(2).map((f) => JSON.parse(fs.readFileSync(f)));
+const fs = require('fs'); const [truth, run] = process.argv.slice(2, 4).map((f) => JSON.parse(fs.readFileSync(f)));
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[Math.round((s.length - 1) * p)]) : null; };
 const gaps = run.frames.slice(1).map((f, i) => f[0] - run.frames[i][0]);
 // find when each labelled picture arrived, in every loop of the clip

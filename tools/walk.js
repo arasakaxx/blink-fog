@@ -8,10 +8,10 @@ module.exports = async ({ app, win, fog }) => {
   const errors = []; for (const w of [win, fog()]) w.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = (c, w = win) => w.webContents.executeJavaScript(c);
-  const shot = async (n, w = win) => fs.writeFileSync(path.join(out, `${n}.png`), (await w.webContents.capturePage()).toPNG());
+  const shot = async (n, w = win) => { try { fs.writeFileSync(path.join(out, `${n}.png`), (await w.webContents.capturePage()).toPNG()); } catch (e) { console.log('no picture', n, e.message || e); } }; // fails while the display sleeps
   const text = () => js('document.querySelector("main section:not([hidden])").innerText.replace(/\\n+/g," | ")');
   win.loadFile(path.join(app.getAppPath(), 'src/renderer/index.html'), { search: 'speed=4' });
-  await sleep(3000); await shot('warm'); console.log('warm:', await text());
+  await sleep(3000); await shot('start');
   for (let i = 0; i < 200 && await js('document.getElementById("run").hidden'); i++) await sleep(100);
   console.log('run:', await text());
   // catch the fog at its thickest and mid-wipe

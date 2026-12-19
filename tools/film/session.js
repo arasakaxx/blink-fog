@@ -57,7 +57,7 @@ async function run({ app, win, fog, alsoTell }) {
 
   // 1. start the app for real
   await card('錄製：約 14 分鐘，一次做完', ['會開鏡頭。錄下來的東西只存在這台 Mac 的 Presage/app/private，不會上傳，也不會放進公開程式碼。', '影片裡只會出現你的臉部網格點，不會出現你的真實畫面。', '坐在平常用電腦的位置，燈開在臉的前面，開喇叭。手機先放旁邊。', '先把 Ollama、Chrome 和其他大程式關掉：這台 Mac 記憶體小，SDK 跟不上會中斷。想停隨時按 ⌘Q。'], '開始，並開啟鏡頭');
-  await js('document.getElementById("' + (process.env.FILM_ONLY && !process.env.BLINKFOG_CAMERA ? 'demo' : 'agree') + '").click()'); await cue('正在準備鏡頭和訊號，請等一下');
+  await js('document.getElementById("agree").click()'); await cue('正在準備鏡頭和訊號，請等一下');
   const t0 = Date.now();
   while (Date.now() - t0 < 90000) { if (await section() === 'welcome' && await notice()) return stop(await notice()); if (await section() === 'warm' && !(await notice())) break; await sleep(200); }
   if (await section() !== 'warm' || await notice()) return stop(`等了 90 秒訊號還沒好：${await notice()}`);

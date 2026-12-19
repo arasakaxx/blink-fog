@@ -11,6 +11,12 @@ function startGapFrom(gaps) {
   return { ms: Math.min(LIMITS.max, Math.max(LIMITS.min, p75)), own: true };
 }
 
+// The same, straight from recorded [time, openness] samples.
+function rhythmOf(samples, detector) {
+  const ends = []; for (const [t, o] of samples) { const e = detector.push(t, o); if (e) ends.push(e.end); }
+  return startGapFrom(ends.slice(1).map((t, i) => t - ends[i]));
+}
+
 class FogEngine {
   constructor({ startGapMs = LIMITS.fallback, riseMs = RISE_MS } = {}) {
     Object.assign(this, { startGapMs, riseMs, level: 0, since: null, awayAt: null, awayLevel: 0 });
@@ -40,4 +46,4 @@ class FogEngine {
   }
 }
 
-module.exports = { FogEngine, startGapFrom, LIMITS, RISE_MS };
+module.exports = { FogEngine, startGapFrom, rhythmOf, LIMITS, RISE_MS };

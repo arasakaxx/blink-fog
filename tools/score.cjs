@@ -10,7 +10,7 @@ function match(name, C, events) { // an event belongs to a counted blink if it s
 for (const f of fs.readdirSync(dir).filter((x) => /^clip-\d+\.json$/.test(x)).sort()) {
   const C = JSON.parse(fs.readFileSync(path.join(dir, f))); const d = new BlinkDetector(); const ours = [];
   for (const [t, o] of C.samples) { const e = d.push(t * 1000, o); if (e && !e.rest) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
-  console.log(`${f}: ${C.truth.length} blinks counted by eye`); match('SmartSpectra blink flag', C, C.sdkBlinks.map((t) => ({ t }))); match('lid gap from its face points', C, ours);
+  console.log(`${f}: ${C.truth.length} blinks counted frame by frame`); match('SmartSpectra blink flag', C, C.sdkBlinks.map((t) => ({ t }))); match('lid gap from its face points', C, ours);
   if (C.talking) for (const [i, [act, from]] of C.phases.entries()) { const to = C.phases[i + 1]?.[1]; if (to == null) continue; const g = new TalkGate(); let on = 0; let n = 0; for (const [t, v] of C.talking) { if (t > to) break; g.push(t * 1000, v); if (t >= from) { n++; if (g.talking(t * 1000)) on++; } } console.log(`  talking gate, "${act}": on ${Math.round(100 * on / Math.max(1, n))}% of the time`); }
 }
 const live = path.join(dir, 'live-delay.json');

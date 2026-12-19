@@ -7,7 +7,7 @@ const [, , kind, src, ...rest] = process.argv; const r3 = (x) => (x == null ? nu
 const edges = (pairs) => { let was = 0; const out = []; for (const [t, on] of pairs) { if (on && !was) out.push(r3(t)); was = on; } return out; };
 if (kind === 'clip') {
   const rows = read(src).filter((x) => x.k === 'm'); const truth = JSON.parse(fs.readFileSync(rest[0]));
-  fs.writeFileSync(rest[1], JSON.stringify({ about: 'Seconds into the clip. samples = [time, eye openness]; sdkBlinks = the SDK\'s own blink flag switching on; truth = blinks counted by eye from the video.', truth: truth.blinks.filter((t) => t > 3.2), closedOnPurpose: truth.longClosure, from: 3.2, samples: rows.flatMap((x) => x.lm.map((l) => [r3(l.t / 1e6), r3(l.o)])), sdkBlinks: edges(rows.flatMap((x) => x.b.map(([t, on]) => [t / 1e6, on]))) }));
+  fs.writeFileSync(rest[1], JSON.stringify({ about: 'Seconds into the clip. samples = [time, eye openness]; sdkBlinks = the SDK\'s own blink flag switching on; truth = blinks counted frame by frame from the video.', truth: truth.blinks.filter((t) => t > 3.2), closedOnPurpose: truth.longClosure, from: 3.2, samples: rows.flatMap((x) => x.lm.map((l) => [r3(l.t / 1e6), r3(l.o)])), sdkBlinks: edges(rows.flatMap((x) => x.b.map(([t, on]) => [t / 1e6, on]))) }));
 } else if (kind === 'live') {
   const L = read(path.join(src, 'events.jsonl')); const truth = JSON.parse(fs.readFileSync(rest[0])); const zero = L.find((x) => x.k === 'camstart').a; const end = L.find((x) => x.k === 'phase' && x.v === 'end').a;
   const In = (x) => x.a > zero && x.a < end; const s = L.filter((x) => x.k === 'sample' && In(x)); const lag = s.map((x) => x.a - x.v[0]).sort((a, b) => a - b)[Math.floor(s.length / 2)]; const T = (ms) => r3((ms + lag - zero) / 1000);

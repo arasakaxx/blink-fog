@@ -1,5 +1,5 @@
 const { BlinkDetector } = require('../core/blink.js');
-const { FogEngine, startGapFrom } = require('../core/fog.js');
+const { FogEngine, startGapFrom, rhythmOf } = require('../core/fog.js');
 const { Session } = require('../core/session.js');
 const { TalkGate } = require('../core/talk.js');
 const { LiveSource, ReplaySource } = require('./signals.js');
@@ -68,13 +68,14 @@ async function begin(which) {
   notice(''); kind = which; detector = new BlinkDetector(); talk = new TalkGate(); talkAt = -Infinity; session = new Session(); flagTimes = []; paused = false;
   eye = { open: 1, points: null, at: 0 };
   if (kind === 'timer') { start = { ms: 6000, own: false }; return run(); }
-  if (kind === 'demo') source = new ReplaySource(await api.demoData(), on);
-  else {
-    const key = await api.getKey();
-    if (!key) return show('key');
-    if (!(await api.askCamera())) return notice('Camera access is off. Turn it on in System Settings, Privacy & Security, Camera, or use the app without a camera.');
-    source = new LiveSource(key, on);
+  if (kind === 'demo') { // the recording's own first thirty seconds stand in for the learning step
+    const data = await api.demoData(); start = rhythmOf(data.samples.filter(([t]) => t < 30000), new BlinkDetector());
+    source = new ReplaySource(data, on); run(); return source.start();
   }
+  const key = await api.getKey();
+  if (!key) return show('key');
+  if (!(await api.askCamera())) return notice('Camera access is off. Turn it on in System Settings, Privacy & Security, Camera, or use the app without a camera.');
+  source = new LiveSource(key, on);
   status = { ok: false, text: 'Getting the eye reader ready…' };
   show('warm'); warmLeft = WARM_MS; session.begin(performance.now(), { warm: true });
   try {
@@ -88,7 +89,8 @@ function run() {
   engine = new FogEngine({ startGapMs: start.ms });
   session.begin(performance.now(), { fog: true });
   $('runtitle').textContent = kind === 'demo' ? 'Playing a recorded session.' : 'Carry on with your work.';
-  $('runtext').textContent = kind === 'timer' ? 'Fog will drift past every few seconds. Blink when you see it.'
+  $('runtext').textContent = kind === 'demo' ? `These are numbers from a real session; the fog on your screen is live. It starts after ${secs(start.ms)} without a blink.`
+    : kind === 'timer' ? 'Fog will drift past every few seconds. Blink when you see it.'
     : start.own ? `Fog starts when you go ${secs(start.ms)} without blinking. That is longer than most of your own pauses.`
       : `I saw too few blinks to learn your rhythm, so fog starts after ${secs(start.ms)}.`;
   show('run');
