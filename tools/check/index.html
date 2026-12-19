@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src 'self' blob:">
+<title>訊號檢查</title>
+<style>
+body{margin:0;background:#f6f3ec;color:#1f2a2e;font:18px/1.7 "PingFang TC",system-ui;display:grid;grid-template-columns:1fr 380px;height:100vh}
+main{padding:36px 44px;overflow:auto}aside{background:#1f2a2e;color:#e9eeee;padding:20px}
+video{width:100%;border-radius:10px;transform:scaleX(-1);background:#000}
+h1{font-size:28px;margin:0 0 8px}button{font:inherit;font-weight:600;padding:10px 22px;border:0;border-radius:8px;background:#12606b;color:#fff;cursor:pointer}
+button:disabled{opacity:.4}input{font:inherit;padding:9px 12px;width:340px;border:1px solid #9aa;border-radius:8px}
+#big{font-size:40px;font-weight:700;line-height:1.35;margin:18px 0}#left{font-size:20px;color:#50646a}
+#read{font-size:21px;line-height:1.9;max-width:34em}.hide{display:none}#err{color:#b3261e;font-weight:600}
+aside p{margin:10px 0;font-size:16px}li{margin:4px 0}
+</style>
+<main>
+<section id="setup">
+<h1>訊號檢查（約 2 分鐘）</h1>
+<p>按開始後會開鏡頭，錄下影片和眨眼訊號，只存在這台 Mac 的 <code>Presage/app/private</code>，不會上傳、不會放進公開程式碼。SDK 會連到 Presage 檢查 key 和點數，影像不會傳出去。</p>
+<p id="keyrow"><b>先貼 Presage 的 API key：</b><br><input id="key" type="password" autocomplete="off" placeholder="貼在這裡"> <button id="savekey">存起來</button></p>
+<p id="keyok" class="hide">API key 已經存好。</p>
+<ul><li>燈光照在臉的正面，背後不要有窗戶。</li><li>螢幕固定不動，坐在平常用電腦的距離。</li><li>右邊畫面要看得到臉和上胸口，衣服不要全黑。</li><li>有聲音提示，請開喇叭。</li></ul>
+<button id="go">開始</button> <span id="err"></span>
+</section>
+<section id="run" class="hide"><div id="left"></div><div id="big"></div><div id="read"></div></section>
+</main>
+<aside><video id="v" autoplay muted playsinline></video><p id="stat">鏡頭還沒開</p><p id="sig"></p></aside>
+<script src="../../dist/check.js"></script></html>

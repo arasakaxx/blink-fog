@@ -1,0 +1,8 @@
+node_modules/
+.env
+private/
+*.mp4
+*.mov
+.DS_Store
+out/
+dist/

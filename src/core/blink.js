@@ -1,0 +1,57 @@
+// Turns a stream of eye-openness samples into blink events, using only past samples.
+// Compares each sample with how open the eyes were just before, so a lowered gaze
+// (lids half down, and staying there) is not counted as a blink.
+const DEFAULTS = {
+  closeRatio: 0.62, // below this share of the recent open level = closing
+  openRatio: 0.78, // back above this share = open again
+  minMs: 50,
+  maxMs: 700, // longer than this is not a blink: eyes shut or looking down
+  windowMs: 2500,
+};
+
+class BlinkDetector {
+  constructor(options = {}) {
+    this.o = { ...DEFAULTS, ...options };
+    this.recent = [];
+    this.down = null;
+  }
+
+  openLevel() {
+    if (this.recent.length < 8) return null;
+    const v = this.recent.map((s) => s.v).sort((a, b) => a - b);
+    return v[Math.floor(v.length * 0.7)];
+  }
+
+  // Returns { start, end, ms, depth } when a blink has just finished, otherwise null.
+  push(t, value) {
+    if (value == null || !Number.isFinite(value)) { this.down = null; return null; }
+    const last = this.recent.at(-1);
+    if (last && t - last.t > 500) { this.recent = []; this.down = null; } // face was lost
+    const level = this.openLevel();
+    let event = null;
+    if (level != null) {
+      if (!this.down && value < level * this.o.closeRatio) {
+        this.down = { start: t, level, min: value };
+      } else if (this.down) {
+        this.down.min = Math.min(this.down.min, value);
+        const ms = t - this.down.start;
+        if (value > this.down.level * this.o.openRatio) {
+          if (ms >= this.o.minMs && ms <= this.o.maxMs) {
+            event = { start: this.down.start, end: t, ms, depth: 1 - this.down.min / this.down.level };
+          }
+          this.down = null;
+        } else if (ms > this.o.maxMs) {
+          this.down = null; // settle on the new, lower level
+          this.recent = [];
+        }
+      }
+    }
+    if (!this.down) {
+      this.recent.push({ t, v: value });
+      while (this.recent.length && t - this.recent[0].t > this.o.windowMs) this.recent.shift();
+    }
+    return event;
+  }
+}
+
+module.exports = { BlinkDetector, DEFAULTS };
