@@ -1,6 +1,6 @@
 {
   "name": "blink-fog",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Your screen fogs over when you forget to blink. One blink wipes it clear.",
   "main": "src/main.js",
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "esbuild src/renderer/app.js --bundle --outfile=dist/app.js --platform=browser --format=iife --log-level=warning",
-    "check": "esbuild tools/check/check.js --bundle --outfile=dist/check.js --platform=browser --format=iife --log-level=warning && electron tools/check/main.cjs",
+    "score": "node tools/score.cjs",
     "test": "node --test",
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo"

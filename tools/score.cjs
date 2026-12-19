@@ -1,24 +1,21 @@
-// node tools/score.cjs truth.json file-face.jsonl [live.jsonl] : score blink sources against hand labels.
-const fs = require('fs'); const { BlinkDetector } = require('../src/core/blink.js');
-const truth = JSON.parse(fs.readFileSync(process.argv[2])); const T = truth.blinks;
-const load = (f) => fs.readFileSync(f, 'utf8').trim().split('\n').map(JSON.parse);
-const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[Math.floor((s.length - 1) * p)]) : null; };
-function score(name, ev, minutes, from) {
-  const used = new Set(), miss = [], lag = [], tt = T.filter((t) => t >= from);
-  for (const t of tt) { const i = ev.findIndex((e, k) => !used.has(k) && e.t > t - 0.2 && e.t < t + 0.45); if (i < 0) miss.push(t); else { used.add(i); lag.push((ev[i].seen - t) * 1000); } }
-  const extra = ev.filter((e, i) => !used.has(i) && e.t >= from).map((e) => e.t.toFixed(2));
-  console.log(`${name}: caught ${tt.length - miss.length}/${tt.length} (${Math.round(100 * (tt.length - miss.length) / tt.length)}%), extra ${extra.length} (${(extra.length / minutes).toFixed(1)}/min), seen after lid starts closing p50 ${q(lag, 0.5)} p95 ${q(lag, 0.95)} ms\n   missed ${miss.join(' ')}\n   extra ${extra.join(' ')}`);
+// npm run score : works out every number in the write-up again from the files in results/.
+const fs = require('fs'); const path = require('path'); const { BlinkDetector } = require('../src/core/blink.js'); const { TalkGate } = require('../src/core/talk.js');
+const dir = path.join(__dirname, '..', 'results'); const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[Math.floor((s.length - 1) * p)]) : null; };
+function match(name, C, events) { // an event belongs to a counted blink if it starts 0.2 s before to 0.45 s after it
+  const used = new Set(); const miss = []; const lag = []; const minutes = (C.samples.at(-1)[0] - C.from) / 60;
+  for (const t of C.truth) { const i = events.findIndex((e, k) => !used.has(k) && e.t > t - 0.2 && e.t < t + 0.45); if (i < 0) miss.push(t); else { used.add(i); if (events[i].seen) lag.push((events[i].seen - t) * 1000); } }
+  const extra = events.filter((e, i) => !used.has(i) && e.t >= C.from).map((e) => e.t); const n = C.truth.length;
+  console.log(`  ${name}: ${n - miss.length} of ${n} (${Math.round(100 * (n - miss.length) / n)}%), ${extra.length} extra (${(extra.length / minutes).toFixed(1)} a minute)${lag.length ? `, lids start closing -> decided: median ${q(lag, 0.5)} ms, 95% under ${q(lag, 0.95)} ms` : ''}\n    missed at ${miss.join(' ') || '-'} s; extra at ${extra.join(' ') || '-'} s`);
 }
-const edges = (pairs) => { let p = 0; const out = []; for (const x of pairs) { if (x.on && !p) out.push(x); p = x.on; } return out; };
-const f = load(process.argv[3]).filter((r) => r.k === 'm');
-const flag = edges(f.flatMap((r) => r.b.map(([t, on]) => ({ t: t / 1e6, on, seen: t / 1e6 }))));
-const opts = process.env.OPT ? JSON.parse(process.env.OPT) : {};
-const d = new BlinkDetector(opts); const ours = [];
-for (const r of f) for (const l of r.lm) { const e = d.push(l.t / 1000, l.o); if (e && !e.rest) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
-score('SDK blink flag (file)', flag, 97 / 60, 3.2); score('eye openness (file)', ours, 97 / 60, 3.2);
-if (process.argv[4]) {
-  const L = load(process.argv[4]); const t0 = L.find((r) => r.k === 'rec').a;
-  const live = edges(L.filter((r) => r.k === 'm').flatMap((r) => r.b.map(([, on]) => ({ t: (r.a - t0) / 1000, on, seen: (r.a - t0) / 1000 })))).filter((e) => e.t > 0);
-  // the live stamps are not comparable with the video clock, so match on arrival time
-  score('SDK blink flag (live, by arrival)', live.map((e) => ({ t: e.t - 0.1, seen: e.seen })), 97 / 60, 1);
+for (const f of fs.readdirSync(dir).filter((x) => /^clip-\d+\.json$/.test(x)).sort()) {
+  const C = JSON.parse(fs.readFileSync(path.join(dir, f))); const d = new BlinkDetector(); const ours = [];
+  for (const [t, o] of C.samples) { const e = d.push(t * 1000, o); if (e && !e.rest) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
+  console.log(`${f}: ${C.truth.length} blinks counted by eye`); match('SmartSpectra blink flag', C, C.sdkBlinks.map((t) => ({ t }))); match('lid gap from its face points', C, ours);
+  if (C.talking) for (const [i, [act, from]] of C.phases.entries()) { const to = C.phases[i + 1]?.[1]; if (to == null) continue; const g = new TalkGate(); let on = 0; let n = 0; for (const [t, v] of C.talking) { if (t > to) break; g.push(t * 1000, v); if (t >= from) { n++; if (g.talking(t * 1000)) on++; } } console.log(`  talking gate, "${act}": on ${Math.round(100 * on / Math.max(1, n))}% of the time`); }
 }
+const live = path.join(dir, 'live-delay.json');
+if (fs.existsSync(live)) { const D = JSON.parse(fs.readFileSync(live)); const ok = D.blinks.map((b) => b[1]).filter((x) => x != null); console.log(`live-delay.json: the running app caught ${ok.length} of ${D.blinks.length} (${Math.round(100 * ok.length / D.blinks.length)}%), ${D.extra} extra in ${D.minutes} min; lids start closing -> app acts: median ${q(ok, 0.5)} ms, 95% under ${q(ok, 0.95)} ms, slowest ${Math.max(...ok)} ms`); }
+const test = path.join(dir, 'fog-test.json');
+if (fs.existsSync(test)) { const T = JSON.parse(fs.readFileSync(test)); console.log(`fog-test.json: fog line at ${(T.startGapMs / 1000).toFixed(1)} s`);
+  const sum = (fog) => { const p = T.parts.filter((x) => x.fog === fog); const b = p.reduce((s, x) => s + x.blinks.length, 0); const m = p.reduce((s, x) => s + x.watchedMs, 0) / 60000; const gaps = p.flatMap((x) => x.blinks.slice(1).map((y, i) => y - x.blinks[i])); return `${b} blinks in ${m.toFixed(1)} min = ${(b / m).toFixed(1)} a minute, longest wait ${(Math.max(0, ...gaps) / 1000).toFixed(1)} s, ${gaps.filter((g) => g > T.startGapMs).length} waits past the line`; };
+  T.parts.forEach((p, i) => console.log(`  part ${i + 1}, fog ${p.fog ? 'on ' : 'off'}: ${(p.blinks.length / (p.watchedMs / 60000)).toFixed(1)} a minute`)); console.log(`  fog off: ${sum(false)}\n  fog on:  ${sum(true)}`); }

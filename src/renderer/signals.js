@@ -53,17 +53,17 @@ class LiveSource {
     sdk.on('validationStatus', (code, _t, hint) => this.on.status({ ok: !BLOCKING.has(code), text: code === V.kOk ? '' : HINTS[code] || hint }));
     sdk.on('error', (code, message) => {
       if (sdk !== this.sdk) return;
-      if (code === E.kSustainedLowFrameRate && this.restarts < 3) this.reopen(); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
+      if ((code === E.kSustainedLowFrameRate || code === E.kNetworkError) && this.restarts < 3) this.reopen(code); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
     });
     sdk.on('processingStatus', (s) => { if (s === ProcessingStatus.kStarting) this.on.status({ ok: false, text: 'Getting the eye reader ready…' }); });
     sdk.useMediaStream(this.stream);
     await sdk.start();
   }
 
-  // A busy computer can starve the SDK of pictures, and then it stops for good. Start it again, three times at most.
-  async reopen() {
+  // A busy computer or a dropped connection stops the SDK for good. Start it again, three times at most.
+  async reopen(code) {
     this.restarts++; const old = this.sdk; this.sdk = null;
-    this.on.status({ ok: false, text: 'This computer is busy, so I lost your eyes for a moment. Starting again…' });
+    this.on.status({ ok: false, text: code === E.kNetworkError ? 'Lost the connection to Presage. Trying again…' : 'This computer is busy, so I lost your eyes for a moment. Starting again…' });
     try { await old.stop(); } catch { /* already stopped */ }
     old.destroy(); await new Promise((r) => setTimeout(r, 1500));
     if (!this.stream) return;

@@ -10,7 +10,7 @@ for (const [at, n] of run.frames) { for (const [k, t] of want) if (prev < k && n
 const start = Math.min(firstBlinkOk - 2000, run.frames.at(-1)[0]); const end = run.frames.at(-1)[0] - 1500;
 const T = seen.filter((s) => s.at >= start && s.at <= end); const B = run.blinks.filter((b) => !b.rest && b.at >= start && b.at <= end + 1500);
 const used = new Set(); const delay = []; const missed = [];
-for (const s of T) { const i = B.findIndex((b, k) => !used.has(k) && b.at - s.at > 0 && b.at - s.at < 1200); if (i < 0) missed.push(s.t); else { used.add(i); delay.push(B[i].at - s.at); } }
+for (const s of T) { const i = B.findIndex((b, k) => !used.has(k) && b.at - s.at > 0 && b.at - s.at < 1200); if (i < 0) missed.push(s.t); else { used.add(i); delay.push(B[i].at - s.at); s.ms = B[i].at - s.at; } }
 const extra = B.filter((_, i) => !used.has(i)).length; const min = (end - start) / 60000;
 const loops = run.frames.filter((f, i) => i && f[1] < run.frames[i - 1][1] - 100).length;
 console.log(`camera pictures ${run.frames.length}, gap p50/p95 ${q(gaps, 0.5)}/${q(gaps, 0.95)} ms, clip restarts ${loops}`);
@@ -18,3 +18,4 @@ console.log(`labelled blinks shown ${T.length}, caught ${T.length - missed.lengt
 console.log(`lids start closing -> app acts: p50 ${q(delay, 0.5)} p95 ${q(delay, 0.95)} max ${q(delay, 1)} ms`);
 const dur = B.filter((_, i) => used.has(i)).map((b) => b.ms); console.log(`of which the blink itself lasted p50 ${q(dur, 0.5)} p95 ${q(dur, 0.95)} ms`);
 const w = run.wipes.filter((x) => x[1] > 0.02).map((x) => Math.min(...run.blinks.map((b) => x[0] - b.at).filter((d) => d >= -5))); console.log(`fog wipes ${w.length}, app acts -> fog window told: p50 ${q(w, 0.5)} p95 ${q(w, 0.95)} ms; thickest fog wiped ${Math.max(0, ...run.wipes.map((x) => x[1])).toFixed(2)}`);
+if (process.argv[4]) fs.writeFileSync(process.argv[4], JSON.stringify({ about: 'The running app with a recorded clip as its camera, clip repeated. For each counted blink: seconds into the clip, and ms from the picture where the lids start to close to the app acting on it (null = missed).', minutes: +min.toFixed(2), extra, blinks: T.map((s) => [s.t, s.ms ?? null]) }));
