@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Blink Fog</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; worker-src 'self' blob:; media-src 'self' blob:">
+<link rel="stylesheet" href="style.css"></head><body>
+<div id="pane"><canvas id="eye" aria-hidden="true"></canvas><video id="cam" autoplay muted playsinline hidden></video>
+  <button id="view" class="quiet" hidden>Show camera</button></div>
+<p id="notice" role="status"></p>
+<main>
+  <section id="welcome">
+    <h1>Forget to blink and your screen fogs over.</h1>
+    <p class="lead">Blink once and it wipes clear.</p>
+    <div class="facts">
+      <h2>Before the camera turns on</h2>
+      <ul>
+        <li>Presage SmartSpectra reads your eyelids on this computer. No picture or video is saved or uploaded.</li>
+        <li>Presage’s server checks your API key and counts camera minutes. The SDK’s usage reports are switched off.</li>
+        <li>Blink times stay in memory and are gone when you close the app.</li>
+        <li>This is a reminder, not a medical tool. Use it on yourself, not on other people.</li>
+      </ul>
+    </div>
+    <button id="agree" class="main">I agree, turn on the camera</button>
+    <p class="alt"><button id="nocam" class="link">Use it without a camera</button><button id="demo" class="link">Watch a recorded session</button></p>
+  </section>
+  <section id="key" hidden>
+    <h1>Paste your Presage API key</h1>
+    <p>It’s free from Presage and is kept encrypted on this computer.</p>
+    <form id="keyform"><input id="keybox" type="password" autocomplete="off" aria-label="Presage API key"><button class="main">Save and continue</button></form>
+    <p class="alt"><button id="getkey" class="link">Get a key</button><button id="keyback" class="link">Back</button></p>
+  </section>
+  <section id="warm" hidden>
+    <h1>Blink the way you normally do.</h1>
+    <p class="lead">I’m learning how long you usually wait between blinks. No fog yet.</p>
+    <div class="bar"><i id="warmbar"></i></div><p id="warmtext"></p>
+  </section>
+  <section id="run" hidden>
+    <h1 id="runtitle">Carry on with your work.</h1>
+    <p class="lead" id="runtext"></p>
+    <dl><div><dt>Since your last blink</dt><dd id="since">0 s</dd></div><div><dt>Blinks this session</dt><dd id="count">0</dd></div><div><dt>Time left</dt><dd id="left"></dd></div></dl>
+    <p class="row"><button id="pause">Pause</button><button id="stop">Finish</button></p>
+    <p class="hint">⌘⇧B (Ctrl+Shift+B) pauses from any app.</p>
+  </section>
+  <section id="done" hidden>
+    <h1 id="donetitle"></h1>
+    <p class="lead" id="donetext"></p>
+    <figure id="chartbox"><canvas id="chart"></canvas><figcaption id="chartcap"></figcaption></figure>
+    <dl id="donefacts"></dl>
+    <p class="row"><button id="again" class="main">Start another session</button><button id="selftest">Test if it works for me</button></p>
+    <p class="alt"><button id="forget" class="link">Forget my API key</button></p>
+  </section>
+</main>
+<script src="../../dist/app.js"></script></body></html>

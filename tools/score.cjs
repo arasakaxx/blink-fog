@@ -14,7 +14,7 @@ const f = load(process.argv[3]).filter((r) => r.k === 'm');
 const flag = edges(f.flatMap((r) => r.b.map(([t, on]) => ({ t: t / 1e6, on, seen: t / 1e6 }))));
 const opts = process.env.OPT ? JSON.parse(process.env.OPT) : {};
 const d = new BlinkDetector(opts); const ours = [];
-for (const r of f) for (const l of r.lm) { const e = d.push(l.t / 1000, l.o); if (e) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
+for (const r of f) for (const l of r.lm) { const e = d.push(l.t / 1000, l.o); if (e && !e.rest) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
 score('SDK blink flag (file)', flag, 97 / 60, 3.2); score('eye openness (file)', ours, 97 / 60, 3.2);
 if (process.argv[4]) {
   const L = load(process.argv[4]); const t0 = L.find((r) => r.k === 'rec').a;

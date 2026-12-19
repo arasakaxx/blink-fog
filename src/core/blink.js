@@ -27,8 +27,8 @@ class BlinkDetector {
   // { rest: true, ... } when the eyes have been held shut past maxMs, otherwise null.
   push(t, value) {
     if (value == null || !Number.isFinite(value)) { this.down = null; return null; }
-    const last = this.recent.at(-1);
-    if (last && t - last.t > 500) { this.recent = []; this.down = null; } // face was lost
+    if (this.lastT != null && t - this.lastT > 500) { this.recent = []; this.down = null; } // face was lost
+    this.lastT = t;
     const level = this.openLevel();
     let event = null;
     if (level != null) {
