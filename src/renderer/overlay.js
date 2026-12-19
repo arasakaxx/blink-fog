@@ -18,10 +18,9 @@ void main(){
   float cloud=fbm(q*3.2+vec2(time*.012,-time*.008));
   float reach=mix(1.25,-.45,level);                      // how far in the fog has crept
   float body=smoothstep(reach,reach+.62,edge+(cloud-.5)*.62);
-  float grain=fbm(q*46.);                                 // fine droplets
-  float beads=smoothstep(.62,.78,noise(mat2(.8,.6,-.6,.8)*q*150.))*smoothstep(.45,.9,body);
+  float grain=fbm(q*9.);                                  // a little unevenness, as on real glass
   float a=body*(.93+.07*grain)*mix(.55,.93,smoothstep(.0,.9,edge));
-  a=clamp(a-beads*.05,0.,.94);
+  a=min(a,.94);
   if(wipe>0.){                                           // lids open: |y| < lens(x)
     float w=1.-pow(1.-wipe,1.5); float half_w=.25+w*2.1; float x=abs(c.x)*2.;
     float lens=w*1.5*(1.-pow(x/half_w,2.));              // negative past the corners of the eye
