@@ -3,7 +3,7 @@
 const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
 const SCALE = 0.5; // fog is soft, half resolution is enough and keeps the GPU quiet
-const WIPE_MS = 420;
+const WIPE_MS = 520;
 const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS = `precision highp float;
 uniform vec2 res; uniform float level, wipe, time;
@@ -23,7 +23,7 @@ void main(){
   float a=body*(.93+.07*grain)*mix(.55,.93,smoothstep(.0,.9,edge));
   a=clamp(a-beads*.05,0.,.94);
   if(wipe>0.){                                           // lids open: |y| < lens(x)
-    float w=1.-pow(1.-wipe,3.); float half_w=.25+w*2.1; float x=abs(c.x)*2.;
+    float w=1.-pow(1.-wipe,1.5); float half_w=.25+w*2.1; float x=abs(c.x)*2.;
     float lens=w*1.5*(1.-pow(x/half_w,2.));              // negative past the corners of the eye
     float d=abs(c.y)-lens*.62; a*=mix(1.,smoothstep(-.015,.05,d),smoothstep(0.,.12,w));
     a+=(1.-wipe)*.18*smoothstep(.035,.0,abs(d-.02))*step(x,half_w)*level; // pushed-up water at the rim
