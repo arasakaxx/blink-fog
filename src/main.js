@@ -16,8 +16,8 @@ let fogs = [];
 // --- API key: encrypted with the system keychain, or read from .env / the environment ---
 const keyFile = () => path.join(app.getPath('userData'), 'key.bin');
 function readKey() {
-  if (process.env.SMARTSPECTRA_API_KEY) return process.env.SMARTSPECTRA_API_KEY.trim();
   try { return safeStorage.decryptString(fs.readFileSync(keyFile())); } catch { /* none saved */ }
+  if (process.env.SMARTSPECTRA_API_KEY) return process.env.SMARTSPECTRA_API_KEY.trim();
   try { return (fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').match(/^SMARTSPECTRA_API_KEY=(.+)$/m) || [])[1]?.trim() || ''; } catch { return ''; }
 }
 ipcMain.handle('key:get', readKey);
@@ -26,7 +26,7 @@ ipcMain.handle('key:set', (_e, k) => {
   fs.writeFileSync(keyFile(), safeStorage.encryptString(String(k).trim()), { mode: 0o600 });
   return true;
 });
-ipcMain.handle('key:forget', () => { fs.rmSync(keyFile(), { force: true }); return true; });
+ipcMain.handle('key:forget', () => { fs.rmSync(keyFile(), { force: true }); return !readKey(); }); // false: one is still set outside the app
 ipcMain.handle('key:open', () => shell.openExternal(KEY_URL));
 
 ipcMain.handle('camera:ask', async () => (process.platform === 'darwin' && !process.env.BLINKFOG_CAMERA ? systemPreferences.askForMediaAccess('camera') : true));

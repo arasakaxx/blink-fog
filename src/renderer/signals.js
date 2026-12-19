@@ -1,9 +1,9 @@
 // Three interchangeable sources. Each calls back with:
 //   sample({ t, o, points })  eye openness at t (ms), points = face landmarks when live
-//   flag(t)                   the SDK's own blink flag switched on
+//   flag(t)                   the SDK's own blink flag switched on (only the measuring tools use it)
 //   talk(t, on)               the SDK's talking flag, every frame
 //   status({ ok, text })      can we see the eyes right now, and if not, what to do
-//   error(text)
+//   error(text, badKey)       it has stopped for good
 const { SmartSpectraSDK, ProcessingStatus, SmartSpectraErrorCode: E, ValidationCode: V, faceMetrics } = require('@smartspectra/node-sdk/renderer');
 const { decodeMetrics } = require('@smartspectra/node-sdk/messages');
 const { openness } = require('../core/eye.js');
@@ -26,6 +26,7 @@ const HINTS = {
   [V.kTooBright]: 'It’s too bright. Move away from the strong light.',
   [V.kFaceTooClose]: 'Sit back a little.',
   [V.kFaceTooFar]: 'Come a little closer.',
+  [V.kFrameRateTooLow]: 'The picture is too slow to see a blink. Turn on more light, or close busy programs.',
   [V.kFaceNotForward]: 'You’re looking away, so the fog is waiting.',
 };
 const BLOCKING = new Set([V.kNoFaceFound, V.kMultipleFacesFound, V.kTooDark, V.kFaceNotForward]);
@@ -34,8 +35,10 @@ class LiveSource {
   constructor(apiKey, on) { this.apiKey = apiKey; this.on = on; }
 
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
-    for (const t of this.stream.getVideoTracks()) t.addEventListener('ended', () => { if (this.stream) this.on.error('The camera stopped. Plug it back in or close the app that took it, then start again.'); });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+    if (this.stopped) return stream.getTracks().forEach((t) => t.stop()); // Finish was pressed while the camera was opening
+    this.stream = stream;
+    for (const t of this.stream.getVideoTracks()) t.addEventListener('ended', () => { if (!this.stopped) this.on.error('The camera stopped. Plug it back in or close the app that took it, then start again.'); });
     this.restarts = 0;
     await this.open();
   }
@@ -54,11 +57,11 @@ class LiveSource {
     sdk.on('validationStatus', (code, _t, hint) => this.on.status({ ok: !BLOCKING.has(code), text: code === V.kOk ? '' : HINTS[code] || hint }));
     sdk.on('error', (code, message) => {
       if (sdk !== this.sdk) return;
-      if ((code === E.kSustainedLowFrameRate || code === E.kNetworkError) && (this.restarts < 3 || Date.now() - this.restartedAt > 60000)) this.reopen(code); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
+      if ((code === E.kSustainedLowFrameRate || code === E.kNetworkError) && (this.restarts < 3 || Date.now() - this.restartedAt > 60000)) this.reopen(code); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`, code === E.kAuthenticationFailed);
     });
     sdk.on('processingStatus', (s) => { if (s === ProcessingStatus.kStarting) this.on.status({ ok: false, text: 'Getting the eye reader ready…' }); });
     sdk.useMediaStream(this.stream);
-    await sdk.start();
+    try { await sdk.start(); } catch (e) { if (!this.stopped && sdk === this.sdk) throw e; }
   }
 
   // A busy computer or a dropped connection stops the SDK for good. Start it again, three times at most.
@@ -68,14 +71,15 @@ class LiveSource {
     this.on.status({ ok: false, text: code === E.kNetworkError ? 'Lost the connection to Presage. Trying again…' : 'This computer is busy, so I lost your eyes for a moment. Starting again…' });
     try { await old.stop(); } catch { /* already stopped */ }
     old.destroy(); await new Promise((r) => setTimeout(r, 1500));
-    if (!this.stream) return;
+    if (this.stopped) return;
     try { await this.open(); } catch (e) { this.on.error(String(e.message || e)); }
   }
 
   async stop() {
-    const sdk = this.sdk; this.sdk = null; const stream = this.stream; this.stream = null;
+    this.stopped = true; const sdk = this.sdk; this.sdk = null;
+    this.stream?.getTracks().forEach((t) => t.stop()); // camera off first: the SDK can take seconds to close
     try { await sdk?.stop(); } catch { /* already stopped */ }
-    sdk?.destroy(); stream?.getTracks().forEach((t) => t.stop());
+    sdk?.destroy();
   }
 }
 
@@ -83,9 +87,8 @@ class LiveSource {
 class ReplaySource {
   constructor(data, on) { this.data = data; this.on = on; }
 
-  // Starts at `from` ms into the recording, a little before a long wait, then goes round.
-  async start(from = 90000) {
-    const { samples, flags } = this.data; let i = samples.findIndex(([t]) => t >= from); if (i < 0) i = 0; const t0 = performance.now() - samples[i][0]; let f = Math.max(0, flags.findIndex((t) => t >= samples[i][0])); let base = 0;
+  async start() {
+    const { samples, flags } = this.data; const t0 = performance.now() - samples[0][0]; let i = 0; let f = 0; let base = 0; // goes round and round
     const length = samples.at(-1)[0] + 33;
     this.on.status({ ok: true, text: '' });
     this.timer = setInterval(() => {

@@ -32,3 +32,13 @@ test('session counts blinks per watched minute and skips absences', () => {
 test('no rate is given for less than ten seconds of data', () => {
   const s = new Session(); s.begin(0, {}); s.tick(5000, true, 0); s.blink(5000); assert.strictEqual(s.summary().perMinute, null);
 });
+test('the longest wait counts one that never ended in a blink', () => {
+  const s = new Session(); s.begin(0, { fog: false });
+  for (let t = 0; t <= 60000; t += 100) { s.tick(t, true, 0); if (t === 5000 || t === 8000) s.blink(t); }
+  s.end(60000); assert.strictEqual(s.summary().longestMs, 52000); assert.strictEqual(s.summary().gaps.length, 1);
+});
+test('a wait is cut off when the eyes leave the picture', () => {
+  const s = new Session(); s.begin(0, {});
+  for (let t = 0; t <= 60000; t += 100) s.tick(t, t < 4000 || t > 50000, 0);
+  s.end(60000); assert.ok(s.summary().longestMs >= 9800 && s.summary().longestMs <= 10100, String(s.summary().longestMs));
+});

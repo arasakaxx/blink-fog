@@ -12,7 +12,7 @@ npm install
 npm run demo
 ```
 
-This plays back eye-openness numbers recorded in a real SmartSpectra session. The fog on your screen is the real thing. Nothing connects to the network after the install.
+This plays back eye-openness numbers recorded in a real SmartSpectra session. The fog on your screen is the real thing. The first run downloads Electron; after that the recording needs no network.
 
 ## Use it with your own eyes
 
@@ -21,7 +21,7 @@ This plays back eye-openness numbers recorded in a real SmartSpectra session. Th
 3. Paste the key when asked. It is stored encrypted by your system's keychain. (Or set `SMARTSPECTRA_API_KEY`.)
 4. Blink normally for 40 seconds, then carry on with your work.
 
-⌘⇧B (Ctrl+Shift+B) pauses from any app. A session is 25 minutes, about 50 of the SDK's scanning credits.
+⌘⇧B (Ctrl+Shift+B) pauses from any app. A session is 25 minutes.
 
 Built and tested on one Apple silicon Mac, with Node 26 and Electron 45. The SDK also supports Windows x64; I have not tried Blink Fog there.
 

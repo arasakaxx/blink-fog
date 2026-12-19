@@ -7,6 +7,7 @@ const DEFAULTS = {
   shutRatio: 0.45, // below this share for longer than maxMs = eyes resting shut
   minMs: 50,
   maxMs: 700, // longer than this is not a blink: eyes shut or looking down
+  restMs: 60000, // after a minute "shut" is taken to be the new normal
   windowMs: 2500,
 };
 
@@ -15,6 +16,7 @@ class BlinkDetector {
     this.o = { ...DEFAULTS, ...options };
     this.recent = [];
     this.down = null;
+    this.shut = false; // true from the moment the eyes count as resting until they open again
   }
 
   openLevel() {
@@ -27,8 +29,13 @@ class BlinkDetector {
   // { rest: true, ... } when the eyes have been held shut past maxMs, otherwise null.
   push(t, value) {
     if (value == null || !Number.isFinite(value)) { this.down = null; return null; }
-    if (this.lastT != null && t - this.lastT > 500) { this.recent = []; this.down = null; } // face was lost
+    if (this.lastT != null && t - this.lastT > 500) { this.recent = []; this.down = null; this.shut = false; } // face was lost
     this.lastT = t;
+    if (this.shut) {
+      this.shutMin = Math.min(this.shutMin, value);
+      if (value - this.shutMin < (this.shutFrom - this.shutMin) * this.o.reopen && t - this.shutAt < this.o.restMs) return null;
+      this.shut = false;
+    }
     const level = this.openLevel();
     let event = null;
     if (level != null) {
@@ -44,7 +51,10 @@ class BlinkDetector {
           }
           this.down = null;
         } else if (ms > this.o.maxMs) {
-          if (value < this.down.level * this.o.shutRatio) event = { rest: true, start: this.down.start, end: t, ms };
+          if (value < this.down.level * this.o.shutRatio) {
+            event = { rest: true, start: this.down.start, end: t, ms };
+            this.shut = true; this.shutAt = t; this.shutFrom = this.down.level; this.shutMin = this.down.min;
+          }
           this.down = null; // settle on the new, lower level
           this.recent = [];
         }

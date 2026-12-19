@@ -62,7 +62,7 @@ async function run({ app, win, fog, alsoTell }) {
 
   // If the signal is lost for good, only the part being recorded is done again, three tries at most.
   class Lost extends Error {}
-  const alive = async () => { if (!['run', 'warm'].includes(await section())) throw new Lost(await notice() || 'app 中途停了'); if (Date.now() - heard > 30000) { await js('document.getElementById("stop").click()'); throw new Lost('超過 30 秒沒有收到眼睛的訊號'); } };
+  const alive = async () => { if (!['run', 'warm'].includes(await section())) throw new Lost(await notice() || 'app 中途停了'); if (Date.now() - heard > 30000) { await js('document.getElementById("stop").click();document.getElementById("cancel").click()'); throw new Lost('超過 30 秒沒有收到眼睛的訊號'); } };
   const wait = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) { await alive(); await sleep(Math.min(500, Math.max(0, end - Date.now()))); } };
   const part = async (name, go) => {
     for (let n = 1; ; n++) {
@@ -79,7 +79,8 @@ async function run({ app, win, fog, alsoTell }) {
   const ready = async () => { // consent, then wait until the SDK sees the eyes
     heard = Date.now() + 60000;
     if (['run', 'warm'].includes(await section())) return;
-    if (await section() === 'done') await js('document.getElementById("again").click()'); else await js('document.getElementById("agree").click()');
+    if (await section() === 'done') await js('document.getElementById("again").click()'); else if (process.env.DEMO) { await js('document.getElementById("demo").click()'); await sleep(500); heard = Date.now(); return; } // rehearse on recorded numbers, no camera or SDK
+    else await js('document.getElementById("agree").click()');
     await cue('正在準備鏡頭和訊號，請等一下'); const t0 = Date.now();
     while (Date.now() - t0 < 90000) { if (await section() === 'welcome' && await notice()) throw new Lost(await notice()); if (await section() === 'warm' && !(await notice())) { heard = Date.now(); return; } await sleep(200); }
     throw new Lost(`等了 90 秒訊號還沒好：${await notice()}`);

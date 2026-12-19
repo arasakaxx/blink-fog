@@ -19,7 +19,8 @@ let source = null; let kind = 'live'; // live, demo, or timer (no camera)
 let phase = 'welcome'; let phaseAt = 0; let paused = false; let pausedAt = 0;
 let detector; let talk = new TalkGate(); let talkAt = -Infinity; let engine; let session; let start = { ms: 6000, own: false };
 let eye = { open: 1, points: null, at: 0 }; let status = { ok: false, text: '' };
-let test = null; let flagTimes = []; let showCamera = false;
+let test = null; let showCamera = false; let demoOnly = false;
+let turn = 0; let closing = null; // every session has a number; anything still arriving from an older one is ignored
 
 function show(name) {
   for (const s of document.querySelectorAll('main section')) s.hidden = s.id !== name;
@@ -32,6 +33,7 @@ const watching = (now) => kind === 'timer' || (status.ok && now - eye.at < 700);
 // The test tools in tools/ listen to these. Nothing in the app does.
 const tell = (name, detail) => window.dispatchEvent(new CustomEvent(`blinkfog:${name}`, { detail }));
 
+const listen = (id) => Object.fromEntries(Object.entries(on).map(([k, fn]) => [k, (...a) => { if (id === turn) fn(...a); }]));
 const on = {
   sample(s) {
     const now = performance.now();
@@ -41,14 +43,12 @@ const on = {
     if (event) { blinked(now); tell('blink', event); }
   },
   flag() {
-    const now = performance.now(); flagTimes.push(now); tell('flag', now);
-    // If the lid points ever drop out, the SDK's own flag still works the wiper.
-    if (status.ok && now - eye.at > 700) blinked(now);
+    tell('flag', performance.now());
   },
   talk(t, flag) { tell('talk', [t, flag]); talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
   status(s) { status = s; },
   restart() { tell('restart', performance.now()); },
-  error(text) { fail(text); },
+  error(text, badKey) { fail(text, badKey); },
 };
 
 function blinked(now) {
@@ -58,31 +58,37 @@ function blinked(now) {
   if (wiped > 0.02) api.wipe(wiped);
 }
 
-async function fail(text) { await halt(); show('welcome'); notice(text); }
-async function halt() {
+function fail(text, badKey) { halt(); show(badKey ? 'key' : 'welcome'); notice(text); }
+
+// Ends whatever is running, at once: the SDK closes behind the scenes and the next session waits for it.
+function halt() {
+  turn++; test = null; paused = false; $('pause').textContent = 'Pause';
   api.wipe(0); api.fog(0);
-  const s = source; source = null; await s?.stop();
-  $('cam').srcObject = null; $('cam').hidden = true; $('view').hidden = true; status = { ok: false, text: '' }; eye.points = null;
+  const s = source; source = null; if (s) closing = Promise.allSettled([closing, s.stop()]);
+  $('cam').srcObject = null; $('cam').hidden = true; $('view').hidden = true; $('view').textContent = 'Show camera'; showCamera = false;
+  status = { ok: false, text: '' }; eye = { open: 1, points: null, at: 0 };
 }
 
 async function begin(which) {
-  notice(''); kind = which; detector = new BlinkDetector(); talk = new TalkGate(); talkAt = -Infinity; session = new Session(); flagTimes = []; paused = false;
-  eye = { open: 1, points: null, at: 0 };
+  halt(); const id = turn; notice(''); kind = which; detector = new BlinkDetector(); talk = new TalkGate(); talkAt = -Infinity; session = new Session();
+  if (kind === 'live' && demoOnly) return fail('This window only plays the recording. Close it and run “npm start” to use your own eyes.');
   if (kind === 'timer') { start = { ms: 6000, own: false }; return run(); }
   if (kind === 'demo') { // the recording's own first thirty seconds stand in for the learning step
-    const data = await api.demoData(); start = rhythmOf(data.samples.filter(([t]) => t < 30000), new BlinkDetector());
-    source = new ReplaySource(data, on); run(); return source.start();
+    const data = await api.demoData(); if (id !== turn) return; start = rhythmOf(data.samples.filter(([t]) => t < 30000), new BlinkDetector());
+    source = new ReplaySource(data, listen(id)); run(); return source.start();
   }
-  const key = await api.getKey();
+  const key = await api.getKey(); if (id !== turn) return;
   if (!key) return show('key');
-  if (!(await api.askCamera())) return notice('Camera access is off. Turn it on in System Settings, Privacy & Security, Camera, or use the app without a camera.');
-  source = new LiveSource(key, on);
+  const allowed = await api.askCamera(); if (id !== turn) return;
+  if (!allowed) return fail('Camera access is off. Turn it on in System Settings, Privacy & Security, Camera, or use the app without a camera.');
+  const live = source = new LiveSource(key, listen(id));
   status = { ok: false, text: 'Getting the eye reader ready…' };
   show('warm'); warmLeft = WARM_MS; session.begin(performance.now(), { warm: true });
   try {
-    await source.start();
-    if (source?.stream) { $('cam').srcObject = source.stream; $('view').hidden = false; $('cam').hidden = !showCamera; }
-  } catch (e) { fail(e.name === 'NotAllowedError' ? 'The camera is blocked for this app.' : e.name === 'NotFoundError' ? 'No camera found.' : String(e.message || e)); }
+    await closing; if (id !== turn) return;
+    await live.start();
+    if (id === turn) { $('cam').srcObject = live.stream; $('view').hidden = false; $('cam').hidden = !showCamera; }
+  } catch (e) { if (id === turn) fail(e.name === 'NotAllowedError' ? 'The camera is blocked for this app.' : e.name === 'NotFoundError' ? 'No camera found.' : String(e.message || e)); }
 }
 let warmLeft = WARM_MS;
 
@@ -105,9 +111,10 @@ function runTest() {
   show('run');
 }
 
-async function finish() {
-  const now = performance.now(); session.end(now); const wasTest = test; test = null;
-  await halt(); notice(''); render(wasTest); show('done'); tell('done', { test: !!wasTest, startGapMs: start.ms, parts: session.parts });
+function finish() {
+  if (phase !== 'run') return;
+  const now = performance.now(); session.end(now); const wasTest = test;
+  halt(); notice(''); render(wasTest); show('done'); tell('done', { test: !!wasTest, startGapMs: start.ms, parts: session.parts });
 }
 
 function facts(rows) {
@@ -130,7 +137,7 @@ function render(wasTest) {
   } else {
     const s = session.summary((p) => !p.warm); const r = per(s);
     $('donetitle').textContent = r == null ? 'That was too short to measure.' : kind === 'demo' ? `In this recording: about ${r} blinks a minute.` : `You blinked about ${r} times a minute.`;
-    $('donetext').textContent = r == null ? 'Keep a session going for a minute or more.' : s.wipes === 0 ? 'The fog never had to come.' : s.wipes === 1 ? 'The fog came once, and a blink wiped it away.' : `The fog came ${s.wipes} times, and a blink wiped it away each time.`;
+    $('donetext').textContent = r == null ? 'Keep a session going for a minute or more.' : s.foggedMs < 100 ? 'The fog never had to come.' : `There was fog on your screen for ${secs(s.foggedMs)}. ${s.wipes === 0 ? 'It lifted without a blink.' : s.wipes === 1 ? 'A blink wiped it away once.' : `Blinks wiped it away ${s.wipes} times.`}`;
     facts([['Longest wait between blinks', secs(s.longestMs)], ['Time with your eyes in view', clock(s.watchedMs)]]);
   }
   const all = session.summary((p) => !p.warm);
@@ -147,7 +154,7 @@ setInterval(() => {
   const w = watching(now);
   notice(paused ? 'Paused. The fog is off.' : !w ? status.text || 'Looking for your eyes…' : phase === 'run' && talking(now) ? 'You’re talking, so the fog is waiting.' : '');
   if (phase === 'warm') {
-    session.tick(now, w, 0); if (w) warmLeft -= dt;
+    session.tick(now, w && !detector.shut, 0); if (w) warmLeft -= dt;
     $('warmbar').style.width = `${Math.min(100, 100 * (1 - warmLeft / WARM_MS))}%`;
     $('warmtext').textContent = `${Math.max(0, Math.ceil(warmLeft / 1000))} seconds left, ${session.summary().blinks} blinks so far`;
     if (warmLeft <= 0) { start = startGapFrom(session.summary().gaps.map((g) => g.ms)); run(); }
@@ -161,8 +168,8 @@ setInterval(() => {
     engine.level = level; session.tick(now, true, level);
     $('since').textContent = '–'; $('count').textContent = '–';
   } else {
-    const level = engine.tick(now, w && !talking(now)); // nobody wants fog over the person they are talking to
-    session.tick(now, w, fogOn ? level : 0);
+    const level = engine.tick(now, w && !detector.shut && !talking(now)); // none while eyes rest, or over the person you are talking to
+    session.tick(now, w && !detector.shut, fogOn ? level : 0);
     if (!fogOn) engine.level = 0;
     api.fog(fogOn ? level : 0);
     $('since').textContent = w && engine.since != null ? secs(now - engine.since) : '–';
@@ -185,10 +192,12 @@ let painted = 0;
   if (eye.points && !showCamera) drawFace(c, eye.points, eye.open); else if (!showCamera) drawEye(c, phase === 'welcome' || phase === 'key' || phase === 'done' || kind === 'timer' ? 1 : eye.open, engine && phase === 'run' ? engine.level : 0);
 })();
 
+$('home').onclick = () => { notice(''); show('welcome'); };
+$('cancel').onclick = () => { halt(); notice(''); show('welcome'); };
 function togglePause() {
   if (phase !== 'run') return;
   paused = !paused; const now = performance.now();
-  if (paused) { pausedAt = now; api.wipe(engine.level); api.fog(0); } else { phaseAt += now - pausedAt; engine.since = now; session.lastTick = now; session.lastBlink = null; }
+  if (paused) { pausedAt = now; api.wipe(engine.level); api.fog(0); } else { phaseAt += now - pausedAt; engine.since = now; session.lastTick = now; session.cut(); }
   $('pause').textContent = paused ? 'Resume' : 'Pause';
 }
 
@@ -204,8 +213,8 @@ $('view').onclick = () => { showCamera = !showCamera; $('cam').hidden = !showCam
 $('getkey').onclick = () => api.openKeyPage();
 $('keyback').onclick = () => show('welcome');
 $('keyform').onsubmit = async (e) => { e.preventDefault(); const k = $('keybox').value.trim(); if (!k) return; $('keybox').value = ''; if (await api.setKey(k)) begin('live'); else notice('This computer can’t store the key safely. Set SMARTSPECTRA_API_KEY instead.'); };
-$('forget').onclick = async () => { await api.forgetKey(); notice('Your API key has been deleted from this computer.'); };
-window.addEventListener('pagehide', () => { source?.stop(); });
+$('forget').onclick = async () => { notice(await api.forgetKey() ? 'Your API key has been deleted from this computer.' : 'The saved key is deleted, but another one is still set in SMARTSPECTRA_API_KEY or a .env file.'); };
+window.addEventListener('pagehide', halt);
 
-api.mode().then((m) => { if (m === 'demo') begin('demo'); });
+api.mode().then((m) => { if (m === 'demo') { demoOnly = true; begin('demo'); } });
 show('welcome');
