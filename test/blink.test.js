@@ -20,8 +20,9 @@ test('looking down is not a blink', () => {
 test('a blink while looking down still counts', () => {
   assert.strictEqual(run((t) => (t > 3000 ? dip(t, 8000, 80, 0.04, 0.17) : 0.3), 10000).length, 1);
 });
-test('eyes held shut is not a blink', () => {
-  assert.strictEqual(run((t) => dip(t, 5000, 1000), 9000).length, 0);
+test('eyes held shut is one rest, not a blink', () => {
+  const r = run((t) => dip(t, 5000, 1000), 9000);
+  assert.deepStrictEqual(r.map((e) => !!e.rest), [true]);
 });
 test('losing the face gives no blink', () => {
   const d = new BlinkDetector(); let n = 0;

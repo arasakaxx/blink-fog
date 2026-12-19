@@ -2,8 +2,9 @@
 // Compares each sample with how open the eyes were just before, so a lowered gaze
 // (lids half down, and staying there) is not counted as a blink.
 const DEFAULTS = {
-  closeRatio: 0.62, // below this share of the recent open level = closing
-  openRatio: 0.78, // back above this share = open again
+  closeRatio: 0.68, // below this share of the recent open level = closing
+  reopen: 0.5, // lids have come back this share of the way = open again
+  shutRatio: 0.45, // below this share for longer than maxMs = eyes resting shut
   minMs: 50,
   maxMs: 700, // longer than this is not a blink: eyes shut or looking down
   windowMs: 2500,
@@ -22,7 +23,8 @@ class BlinkDetector {
     return v[Math.floor(v.length * 0.7)];
   }
 
-  // Returns { start, end, ms, depth } when a blink has just finished, otherwise null.
+  // Returns { start, end, ms, depth } when a blink has just finished,
+  // { rest: true, ... } when the eyes have been held shut past maxMs, otherwise null.
   push(t, value) {
     if (value == null || !Number.isFinite(value)) { this.down = null; return null; }
     const last = this.recent.at(-1);
@@ -35,12 +37,14 @@ class BlinkDetector {
       } else if (this.down) {
         this.down.min = Math.min(this.down.min, value);
         const ms = t - this.down.start;
-        if (value > this.down.level * this.o.openRatio) {
+        const back = (value - this.down.min) / (this.down.level - this.down.min);
+        if (back >= this.o.reopen) {
           if (ms >= this.o.minMs && ms <= this.o.maxMs) {
             event = { start: this.down.start, end: t, ms, depth: 1 - this.down.min / this.down.level };
           }
           this.down = null;
         } else if (ms > this.o.maxMs) {
+          if (value < this.down.level * this.o.shutRatio) event = { rest: true, start: this.down.start, end: t, ms };
           this.down = null; // settle on the new, lower level
           this.recent = [];
         }
