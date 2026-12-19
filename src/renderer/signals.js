@@ -1,6 +1,7 @@
 // Three interchangeable sources. Each calls back with:
 //   sample({ t, o, points })  eye openness at t (ms), points = face landmarks when live
 //   flag(t)                   the SDK's own blink flag switched on
+//   talk(t, on)               the SDK's talking flag, every frame
 //   status({ ok, text })      can we see the eyes right now, and if not, what to do
 //   error(text)
 const { SmartSpectraSDK, ProcessingStatus, SmartSpectraErrorCode: E, ValidationCode: V, faceMetrics } = require('@smartspectra/node-sdk/renderer');
@@ -41,6 +42,7 @@ class LiveSource {
     sdk.on('metrics', (buf) => {
       const face = decodeMetrics(buf).face; if (!face) return;
       for (const b of face.blinking || []) { if (b.detected && !flagOn) this.on.flag(num(b.timestamp) / 1000); flagOn = b.detected; }
+      for (const k of face.talking || []) this.on.talk(num(k.timestamp) / 1000, k.detected);
       for (const l of face.landmarks || []) this.on.sample({ t: num(l.timestamp) / 1000, o: openness(l.value), points: l.value });
     });
     sdk.on('validationStatus', (code, _t, hint) => this.on.status({ ok: !BLOCKING.has(code), text: code === V.kOk ? '' : HINTS[code] || hint }));

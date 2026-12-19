@@ -5,8 +5,13 @@ const { app, BrowserWindow, session, ipcMain, systemPreferences, safeStorage, sc
 
 const DEMO = process.argv.includes('--demo');
 const KEY_URL = 'https://physiology.presagetech.com/auth/register';
+// Development only: a recorded clip can stand in for the camera.
+if (process.env.BLINKFOG_CAMERA) {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-file-for-fake-video-capture', path.resolve(process.env.BLINKFOG_CAMERA));
+}
 let win = null;
-let fog = null;
+let fogs = [];
 
 // --- API key: encrypted with the system keychain, or read from .env / the environment ---
 const keyFile = () => path.join(app.getPath('userData'), 'key.bin');
@@ -24,14 +29,13 @@ ipcMain.handle('key:set', (_e, k) => {
 ipcMain.handle('key:forget', () => { fs.rmSync(keyFile(), { force: true }); return true; });
 ipcMain.handle('key:open', () => shell.openExternal(KEY_URL));
 
-ipcMain.handle('camera:ask', async () => (process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true));
+ipcMain.handle('camera:ask', async () => (process.platform === 'darwin' && !process.env.BLINKFOG_CAMERA ? systemPreferences.askForMediaAccess('camera') : true));
 ipcMain.handle('demo:data', () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'demo', 'session.json'), 'utf8')));
 ipcMain.handle('app:mode', () => (DEMO ? 'demo' : 'live'));
 
-// --- The fog: a see-through window over the whole screen that never takes a click ---
-function openFog() {
-  const { bounds } = screen.getPrimaryDisplay();
-  fog = new BrowserWindow({
+// --- The fog: one see-through window per screen that never takes a click ---
+function openFog({ bounds }) {
+  const fog = new BrowserWindow({
     ...bounds, transparent: true, frame: false, hasShadow: false, resizable: false, movable: false, focusable: false, show: false,
     skipTaskbar: true, enableLargerThanScreen: true, title: 'Blink Fog overlay',
     webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
@@ -41,10 +45,13 @@ function openFog() {
   fog.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   fog.loadFile(path.join(__dirname, 'renderer', 'overlay.html'));
   fog.once('ready-to-show', () => { fog.setBounds(bounds); fog.showInactive(); });
-  fog.on('closed', () => { fog = null; });
+  fog.on('closed', () => { fogs = fogs.filter((f) => f !== fog); });
+  fogs.push(fog);
 }
-ipcMain.on('fog:level', (_e, level) => fog?.webContents.send('fog:level', Number(level) || 0));
-ipcMain.on('fog:wipe', (_e, level) => fog?.webContents.send('fog:wipe', Number(level) || 0));
+function openFogs() { for (const f of fogs) f.destroy(); fogs = []; screen.getAllDisplays().forEach(openFog); }
+const tellFogs = (channel, level) => { for (const f of fogs) f.webContents.send(channel, Number(level) || 0); };
+ipcMain.on('fog:level', (_e, level) => tellFogs('fog:level', level));
+ipcMain.on('fog:wipe', (_e, level) => tellFogs('fog:wipe', level));
 
 function openControl() {
   const { workArea } = screen.getPrimaryDisplay();
@@ -67,10 +74,11 @@ app.whenReady().then(() => {
     done(permission === 'media' && t.length === 1 && t[0] === 'video' && wc.getURL().startsWith('file://'));
   });
   session.defaultSession.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'preload.js') });
-  openFog();
+  openFogs();
+  for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, openFogs);
   openControl();
   globalShortcut.register('CommandOrControl+Shift+B', () => win?.webContents.send('pause:toggle'));
-  if (process.env.BLINKFOG_TEST) require(path.resolve(process.env.BLINKFOG_TEST))({ app, win, fog: () => fog });
+  if (process.env.BLINKFOG_TEST) require(path.resolve(process.env.BLINKFOG_TEST))({ app, win, fog: () => fogs[0] });
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());

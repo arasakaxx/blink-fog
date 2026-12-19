@@ -1,6 +1,7 @@
 const { BlinkDetector } = require('../core/blink.js');
 const { FogEngine, startGapFrom } = require('../core/fog.js');
 const { Session } = require('../core/session.js');
+const { TalkGate } = require('../core/talk.js');
 const { LiveSource, ReplaySource } = require('./signals.js');
 const { drawEye, drawFace, drawGaps } = require('./draw.js');
 
@@ -16,7 +17,7 @@ const clock = (ms) => `${Math.floor(Math.max(0, ms) / 60000)}:${String(Math.floo
 
 let source = null; let kind = 'live'; // live, demo, or timer (no camera)
 let phase = 'welcome'; let phaseAt = 0; let paused = false; let pausedAt = 0;
-let detector; let engine; let session; let start = { ms: 6000, own: false };
+let detector; let talk = new TalkGate(); let talkAt = -Infinity; let engine; let session; let start = { ms: 6000, own: false };
 let eye = { open: 1, points: null, at: 0 }; let status = { ok: false, text: '' };
 let test = null; let flagTimes = []; let showCamera = false;
 
@@ -25,6 +26,7 @@ function show(name) {
   phase = name; phaseAt = performance.now();
 }
 const notice = (text) => { if ($('notice').textContent !== text) $('notice').textContent = text; };
+const talking = (now) => now - talkAt < 300;
 const watching = (now) => kind === 'timer' || (status.ok && now - eye.at < 700);
 
 const on = {
@@ -33,13 +35,14 @@ const on = {
     const event = detector.push(s.t, s.o);
     const level = detector.openLevel();
     eye = { open: s.o == null || !level ? 1 : Math.min(1.15, s.o / level), points: s.points || null, at: now };
-    if (event) blinked(now);
+    if (event) { blinked(now); window.dispatchEvent(new CustomEvent('blinkfog:blink', { detail: event })); }
   },
   flag() {
     const now = performance.now(); flagTimes.push(now);
     // If the lid points ever drop out, the SDK's own flag still works the wiper.
     if (status.ok && now - eye.at > 700) blinked(now);
   },
+  talk(t, flag) { talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
   status(s) { status = s; },
   error(text) { fail(text); },
 };
@@ -59,7 +62,7 @@ async function halt() {
 }
 
 async function begin(which) {
-  notice(''); kind = which; detector = new BlinkDetector(); session = new Session(); flagTimes = []; paused = false;
+  notice(''); kind = which; detector = new BlinkDetector(); talk = new TalkGate(); talkAt = -Infinity; session = new Session(); flagTimes = []; paused = false;
   eye = { open: 1, points: null, at: 0 };
   if (kind === 'timer') { start = { ms: 6000, own: false }; return run(); }
   if (kind === 'demo') source = new ReplaySource(await api.demoData(), on);
@@ -136,7 +139,7 @@ setInterval(() => {
   const now = performance.now(); const dt = now - last; last = now;
   if (phase !== 'warm' && phase !== 'run') return;
   const w = watching(now);
-  notice(paused ? 'Paused. The fog is off.' : w ? '' : status.text || 'Looking for your eyes…');
+  notice(paused ? 'Paused. The fog is off.' : !w ? status.text || 'Looking for your eyes…' : phase === 'run' && talking(now) ? 'You’re talking, so the fog is waiting.' : '');
   if (phase === 'warm') {
     session.tick(now, w, 0); if (w) warmLeft -= dt;
     $('warmbar').style.width = `${Math.min(100, 100 * (1 - warmLeft / WARM_MS))}%`;
@@ -152,7 +155,7 @@ setInterval(() => {
     engine.level = level; session.tick(now, true, level);
     $('since').textContent = '–'; $('count').textContent = '–';
   } else {
-    const level = engine.tick(now, w);
+    const level = engine.tick(now, w && !talking(now)); // nobody wants fog over the person they are talking to
     session.tick(now, w, fogOn ? level : 0);
     if (!fogOn) engine.level = 0;
     api.fog(fogOn ? level : 0);
