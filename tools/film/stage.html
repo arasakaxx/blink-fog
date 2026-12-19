@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>stage</title>
+<style>html,body{margin:0;height:100%;background:#1b1e24;color:#cfd6dd;font:17px/27px Menlo,monospace;overflow:hidden}
+header{height:38px;background:#14161b;color:#9aa5b1;font:14px/38px "Avenir Next",system-ui;padding-left:22px}header b{color:#e8edf2;font-weight:600}
+pre{margin:14px 0 0;padding:0 0 0 70px;counter-reset:l}pre div{position:relative;white-space:pre;min-height:27px}pre div:before{counter-increment:l;content:counter(l);position:absolute;left:-52px;width:34px;text-align:right;color:#4d5763}
+.k{color:#d79a6c}.s{color:#9dbf8a}.c{color:#6d7a88}.n{color:#c9a7d8}</style>
+<header><b>fog.js</b> &nbsp; blink-fog/src/core</header><pre id="p"></pre>
+<script>
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+window.setCode=(t)=>{document.getElementById('p').innerHTML=t.split('\n').map(l=>{const i=l.indexOf('//');const code=i<0?l:l.slice(0,i),com=i<0?'':l.slice(i);
+return '<div>'+esc(code).replace(/\b(const|let|return|if|function|class|constructor|new|true|false|null|this)\b|('[^']*')|\b(\d+(?:\.\d+)?)\b/g,(m,k,s,n)=>`<span class="${k?'k':s?'s':'n'}">${m}</span>`)+(com?`<span class="c">${esc(com)}</span>`:'')+'</div>'}).join('')};
+</script>

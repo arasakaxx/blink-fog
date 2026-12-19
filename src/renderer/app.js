@@ -29,20 +29,23 @@ const notice = (text) => { if ($('notice').textContent !== text) $('notice').tex
 const talking = (now) => now - talkAt < 300;
 const watching = (now) => kind === 'timer' || (status.ok && now - eye.at < 700);
 
+// The test tools in tools/ listen to these. Nothing in the app does.
+const tell = (name, detail) => window.dispatchEvent(new CustomEvent(`blinkfog:${name}`, { detail }));
+
 const on = {
   sample(s) {
     const now = performance.now();
     const event = detector.push(s.t, s.o);
     const level = detector.openLevel();
-    eye = { open: s.o == null || !level ? 1 : Math.min(1.15, s.o / level), points: s.points || null, at: now };
-    if (event) { blinked(now); window.dispatchEvent(new CustomEvent('blinkfog:blink', { detail: event })); }
+    eye = { open: s.o == null || !level ? 1 : Math.min(1.15, s.o / level), points: s.points || null, at: now }; tell('sample', [s.t, s.o]);
+    if (event) { blinked(now); tell('blink', event); }
   },
   flag() {
-    const now = performance.now(); flagTimes.push(now);
+    const now = performance.now(); flagTimes.push(now); tell('flag', now);
     // If the lid points ever drop out, the SDK's own flag still works the wiper.
     if (status.ok && now - eye.at > 700) blinked(now);
   },
-  talk(t, flag) { talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
+  talk(t, flag) { tell('talk', [t, flag]); talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
   status(s) { status = s; },
   error(text) { fail(text); },
 };
@@ -101,7 +104,7 @@ function runTest() {
 
 async function finish() {
   const now = performance.now(); session.end(now); const wasTest = test; test = null;
-  await halt(); notice(''); render(wasTest); show('done');
+  await halt(); notice(''); render(wasTest); show('done'); tell('done', { test: !!wasTest, startGapMs: start.ms, parts: session.parts });
 }
 
 function facts(rows) {
@@ -171,8 +174,10 @@ setInterval(() => {
   if (spent >= total) finish();
 }, 33);
 
-(function paint() {
+let painted = 0;
+(function paint(now = 0) {
   requestAnimationFrame(paint);
+  if (now - painted < 30) return; painted = now;
   const c = $('eye');
   if (eye.points && !showCamera) drawFace(c, eye.points, eye.open); else if (!showCamera) drawEye(c, phase === 'welcome' || phase === 'key' || phase === 'done' || kind === 'timer' ? 1 : eye.open, engine && phase === 'run' ? engine.level : 0);
 })();

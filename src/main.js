@@ -1,7 +1,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, session, ipcMain, systemPreferences, safeStorage, screen, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, session, ipcMain, systemPreferences, safeStorage, screen, globalShortcut, shell, Menu } = require('electron');
 
 const DEMO = process.argv.includes('--demo');
 const KEY_URL = 'https://physiology.presagetech.com/auth/register';
@@ -48,8 +48,13 @@ function openFog({ bounds }) {
   fog.on('closed', () => { fogs = fogs.filter((f) => f !== fog); });
   fogs.push(fog);
 }
-function openFogs() { for (const f of fogs) f.destroy(); fogs = []; screen.getAllDisplays().forEach(openFog); }
-const tellFogs = (channel, level) => { for (const f of fogs) f.webContents.send(channel, Number(level) || 0); };
+let layout = ''; const twins = []; // twins: extra fog windows the filming tool asks for
+function openFogs() {
+  const now = JSON.stringify(screen.getAllDisplays().map((d) => d.bounds));
+  if (now === layout) return; // macOS also reports changes that move nothing, such as the Dock hiding
+  layout = now; for (const f of fogs) f.destroy(); fogs = []; screen.getAllDisplays().forEach(openFog);
+}
+const tellFogs = (channel, level) => { for (const f of [...fogs, ...twins]) if (!f.isDestroyed()) f.webContents.send(channel, Number(level) || 0); };
 ipcMain.on('fog:level', (_e, level) => tellFogs('fog:level', level));
 ipcMain.on('fog:wipe', (_e, level) => tellFogs('fog:wipe', level));
 
@@ -63,11 +68,13 @@ function openControl() {
   if (!DEMO) require('@smartspectra/node-sdk/main').bindSmartSpectraIpc(win); // demo never loads the SDK
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'), process.env.BLINKFOG_SPEED ? { search: `speed=${process.env.BLINKFOG_SPEED}` } : {});
   win.on('closed', () => app.quit());
 }
 
 app.whenReady().then(() => {
+  // No Reload item: reloading the page would cut it off from the SDK in the middle of a session.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []), { role: 'editMenu' }, { role: 'windowMenu' }]));
   // Camera only, and only for our own page.
   session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
     const t = details?.mediaTypes || [];
@@ -78,7 +85,7 @@ app.whenReady().then(() => {
   for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(change, openFogs);
   openControl();
   globalShortcut.register('CommandOrControl+Shift+B', () => win?.webContents.send('pause:toggle'));
-  if (process.env.BLINKFOG_TEST) require(path.resolve(process.env.BLINKFOG_TEST))({ app, win, fog: () => fogs[0] });
+  if (process.env.BLINKFOG_TEST) require(path.resolve(process.env.BLINKFOG_TEST))({ app, win, fog: () => fogs[0], alsoTell: (w) => twins.push(w) });
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());

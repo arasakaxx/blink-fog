@@ -1,6 +1,6 @@
 // Decides how foggy the screen is. Pure: give it a clock and blinks, read `level` (0 clear, 1 full).
 const LIMITS = { min: 4000, max: 10000, fallback: 6000 };
-const RISE_MS = 9000; // from first haze to full fog
+const RISE_MS = 6000; // from first haze to full fog
 const AWAY_CLEAR_MS = 1200;
 
 // Fog starts once a gap is longer than three out of four of your own gaps from the warm-up.

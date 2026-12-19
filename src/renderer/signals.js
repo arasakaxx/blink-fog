@@ -35,6 +35,11 @@ class LiveSource {
 
   async start() {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+    this.restarts = 0;
+    await this.open();
+  }
+
+  async open() {
     // Face signals only. Asking for breathing or pulse as well makes the SDK hold back
     // the landmarks until the chest is in view, which most desk setups never manage.
     const sdk = this.sdk = new SmartSpectraSDK({ apiKey: this.apiKey, requestedMetrics: [...faceMetrics], enableTelemetry: false });
@@ -46,16 +51,29 @@ class LiveSource {
       for (const l of face.landmarks || []) this.on.sample({ t: num(l.timestamp) / 1000, o: openness(l.value), points: l.value });
     });
     sdk.on('validationStatus', (code, _t, hint) => this.on.status({ ok: !BLOCKING.has(code), text: code === V.kOk ? '' : HINTS[code] || hint }));
-    sdk.on('error', (code, message) => this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`));
+    sdk.on('error', (code, message) => {
+      if (sdk !== this.sdk) return;
+      if (code === E.kSustainedLowFrameRate && this.restarts < 3) this.reopen(); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
+    });
     sdk.on('processingStatus', (s) => { if (s === ProcessingStatus.kStarting) this.on.status({ ok: false, text: 'Getting the eye reader ready…' }); });
     sdk.useMediaStream(this.stream);
     await sdk.start();
   }
 
+  // A busy computer can starve the SDK of pictures, and then it stops for good. Start it again, three times at most.
+  async reopen() {
+    this.restarts++; const old = this.sdk; this.sdk = null;
+    this.on.status({ ok: false, text: 'This computer is busy, so I lost your eyes for a moment. Starting again…' });
+    try { await old.stop(); } catch { /* already stopped */ }
+    old.destroy(); await new Promise((r) => setTimeout(r, 1500));
+    if (!this.stream) return;
+    try { await this.open(); } catch (e) { this.on.error(String(e.message || e)); }
+  }
+
   async stop() {
-    try { await this.sdk?.stop(); } catch { /* already stopped */ }
-    this.sdk?.destroy(); this.sdk = null;
-    this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null;
+    const sdk = this.sdk; this.sdk = null; const stream = this.stream; this.stream = null;
+    try { await sdk?.stop(); } catch { /* already stopped */ }
+    sdk?.destroy(); stream?.getTracks().forEach((t) => t.stop());
   }
 }
 

@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:transparent;font-family:"PingFang TC",system-ui;color:#fff;overflow:hidden}
+#b{position:absolute;left:0;right:0;bottom:0;height:88px;background:#8a3b06;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:600}
+body.card{background:#f6f3ec;color:#1f2a2e}.card #b{display:none}#k{display:none}.card #k{display:block;max-width:900px;margin:11vh auto 0}#k h1{font-size:38px;margin:0 0 14px}#k p{font-size:24px;line-height:1.65;margin:0 0 10px}
+button{font:inherit;font-size:24px;font-weight:600;padding:14px 34px;border:0;border-radius:10px;background:#12606b;color:#fff;margin-top:22px;cursor:pointer}</style>
+<div id="b"></div><div id="k"><h1 id="h"></h1><div id="t"></div><button id="go">開始</button></div>
+<script>const $=i=>document.getElementById(i);$('go').onclick=()=>film.next();
+window.cue=t=>{document.body.className='';$('b').textContent=t;$('b').style.display=t?'':'none'};
+window.card=(h,ps,btn)=>{document.body.className='card';$('h').textContent=h;$('t').replaceChildren(...ps.map(x=>{const p=document.createElement('p');p.textContent=x;return p}));$('go').textContent=btn||'開始';$('go').style.display=btn===null?'none':''};
+let a;window.beep=(f=880)=>{a??=new AudioContext();const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.22,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.2);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.22)};</script>

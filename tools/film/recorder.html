@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><canvas id="c" width="1920" height="1200"></canvas>
+<script>
+// Films the app's own three windows (work, control window, fog) as one picture, laid out as they are on screen.
+const c=document.getElementById('c'),g=c.getContext('2d',{alpha:false});let rec,vids,layout;
+async function tap(w,h){const s=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:w},height:{ideal:h},frameRate:25,cursor:'never'}});const v=document.createElement('video');v.muted=true;v.srcObject=s;await v.play();return v}
+window.begin=async(list)=>{layout=list;vids=[];for(const l of list){if(l.still){const i=new Image();i.src=l.still;await i.decode();i.videoWidth=i.naturalWidth;vids.push(i)}else vids.push(await tap(l.cw,l.ch))}
+  const draw=()=>{list.forEach((l,i)=>{const v=vids[i];if(!v.videoWidth)return;g.globalCompositeOperation=l.fog?'screen':'source-over';
+      if(l.frame){g.fillStyle='#0b0d10';g.fillRect(l.x-2,l.y-2,l.w+4,l.h+4)}g.drawImage(v,l.x,l.y,l.w,l.h)});g.globalCompositeOperation='source-over'};
+  setInterval(draw,40);
+  rec=new MediaRecorder(c.captureStream(25),{mimeType:'video/mp4;codecs=avc1.640033',videoBitsPerSecond:12e6});let chain=Promise.resolve();
+  rec.ondataavailable=e=>{if(e.data.size)chain=chain.then(async()=>film.chunk(await e.data.arrayBuffer()))};
+  window.finish=()=>new Promise(r=>{rec.onstop=()=>setTimeout(()=>chain.then(()=>r(true)),300);rec.stop()});
+  return new Promise(r=>{rec.onstart=()=>r(Date.now());rec.start(2000)})};
+</script>
