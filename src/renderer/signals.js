@@ -35,6 +35,7 @@ class LiveSource {
 
   async start() {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+    for (const t of this.stream.getVideoTracks()) t.addEventListener('ended', () => { if (this.stream) this.on.error('The camera stopped. Plug it back in or close the app that took it, then start again.'); });
     this.restarts = 0;
     await this.open();
   }
@@ -53,7 +54,7 @@ class LiveSource {
     sdk.on('validationStatus', (code, _t, hint) => this.on.status({ ok: !BLOCKING.has(code), text: code === V.kOk ? '' : HINTS[code] || hint }));
     sdk.on('error', (code, message) => {
       if (sdk !== this.sdk) return;
-      if ((code === E.kSustainedLowFrameRate || code === E.kNetworkError) && this.restarts < 3) this.reopen(code); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
+      if ((code === E.kSustainedLowFrameRate || code === E.kNetworkError) && (this.restarts < 3 || Date.now() - this.restartedAt > 60000)) this.reopen(code); else this.on.error(ERRORS[code] || `SmartSpectra stopped: ${message}`);
     });
     sdk.on('processingStatus', (s) => { if (s === ProcessingStatus.kStarting) this.on.status({ ok: false, text: 'Getting the eye reader ready…' }); });
     sdk.useMediaStream(this.stream);
@@ -62,7 +63,8 @@ class LiveSource {
 
   // A busy computer or a dropped connection stops the SDK for good. Start it again, three times at most.
   async reopen(code) {
-    this.restarts++; const old = this.sdk; this.sdk = null;
+    if (Date.now() - this.restartedAt > 60000) this.restarts = 0; // it recovered, so start counting afresh
+    this.restarts++; this.restartedAt = Date.now(); this.on.restart?.(); const old = this.sdk; this.sdk = null;
     this.on.status({ ok: false, text: code === E.kNetworkError ? 'Lost the connection to Presage. Trying again…' : 'This computer is busy, so I lost your eyes for a moment. Starting again…' });
     try { await old.stop(); } catch { /* already stopped */ }
     old.destroy(); await new Promise((r) => setTimeout(r, 1500));

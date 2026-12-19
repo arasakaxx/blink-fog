@@ -47,6 +47,7 @@ const on = {
   },
   talk(t, flag) { tell('talk', [t, flag]); talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
   status(s) { status = s; },
+  restart() { tell('restart', performance.now()); },
   error(text) { fail(text); },
 };
 

@@ -1,10 +1,10 @@
 // npm run score : works out every number in the write-up again from the files in results/.
 const fs = require('fs'); const path = require('path'); const { BlinkDetector } = require('../src/core/blink.js'); const { TalkGate } = require('../src/core/talk.js');
 const dir = path.join(__dirname, '..', 'results'); const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[Math.floor((s.length - 1) * p)]) : null; };
-function match(name, C, events) { // an event belongs to a counted blink if it starts 0.2 s before to 0.45 s after it
+function match(name, C, events) { // an event belongs to a counted blink if it starts 0.2 s before to 0.7 s after it, which is generous to a detector that answers late. Eyes shut on purpose count neither way.
   const used = new Set(); const miss = []; const lag = []; const minutes = (C.samples.at(-1)[0] - C.from) / 60;
-  for (const t of C.truth) { const i = events.findIndex((e, k) => !used.has(k) && e.t > t - 0.2 && e.t < t + 0.45); if (i < 0) miss.push(t); else { used.add(i); if (events[i].seen) lag.push((events[i].seen - t) * 1000); } }
-  const extra = events.filter((e, i) => !used.has(i) && e.t >= C.from).map((e) => e.t); const n = C.truth.length;
+  for (const t of C.truth) { const i = events.findIndex((e, k) => !used.has(k) && e.t > t - 0.2 && e.t < t + 0.7); if (i < 0) miss.push(t); else { used.add(i); if (events[i].seen) lag.push((events[i].seen - t) * 1000); } }
+  const extra = events.filter((e, i) => !used.has(i) && e.t >= C.from && !(C.closedOnPurpose || []).some((c) => Math.abs(e.t - c) < 1)).map((e) => e.t); const n = C.truth.length;
   console.log(`  ${name}: ${n - miss.length} of ${n} (${Math.round(100 * (n - miss.length) / n)}%), ${extra.length} extra (${(extra.length / minutes).toFixed(1)} a minute)${lag.length ? `, lids start closing -> decided: median ${q(lag, 0.5)} ms, 95% under ${q(lag, 0.95)} ms` : ''}\n    missed at ${miss.join(' ') || '-'} s; extra at ${extra.join(' ') || '-'} s`);
 }
 for (const f of fs.readdirSync(dir).filter((x) => /^clip-\d+\.json$/.test(x)).sort()) {

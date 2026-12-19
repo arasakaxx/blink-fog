@@ -37,14 +37,16 @@ async function run({ app, win, fog, alsoTell }) {
     return next;
   };
 
+  let restarts = 0; let heard = Date.now();
   // camera recording and signal log, from the same stream the SDK reads
-  win.webContents.on('console-message', (e) => { if (e.message.startsWith('@@')) { const [k, v] = JSON.parse(e.message.slice(2)); if (k === 'cam') fs.appendFileSync(path.join(dir, `cam-${v[0]}.mp4`), Buffer.from(v[1], 'base64')); else log(k, v); } else if (e.level === 'error') log('error', e.message); });
+  win.webContents.on('console-message', (e) => { if (e.message.startsWith('@@')) { const [k, v] = JSON.parse(e.message.slice(2)); if (k === 'restart') restarts++; if (k === 'sample') heard = Date.now(); if (k === 'cam') fs.appendFileSync(path.join(dir, `cam-${v[0]}.mp4`), Buffer.from(v[1], 'base64')); else log(k, v); } else if (e.level === 'error') log('error', e.message); });
   await sleep(1500);
   await js(`(()=>{const say=(k,v)=>console.log('@@'+JSON.stringify([k,v]));
-    if(window.__tapped)return;window.__tapped=1;for(const n of ['sample','blink','flag','talk','done'])addEventListener('blinkfog:'+n,e=>say(n,e.detail));
+    if(window.__tapped)return;window.__tapped=1;for(const n of ['sample','blink','flag','talk','done','restart'])addEventListener('blinkfog:'+n,e=>say(n,e.detail));
     const gum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);let cam;
     navigator.mediaDevices.getUserMedia=async c=>{cam=await gum(c);const t=cam.getVideoTracks()[0];say('camset',t.getSettings());for(const n of ['mute','unmute','ended'])t.addEventListener(n,()=>say('track',n));return cam};
     // Only for the labelled clip. Recording it next to the film starves the camera of buffers.
+    window.__drop=()=>cam.getTracks().forEach(t=>{t.stop();t.dispatchEvent(new Event('ended'))}); // rehearsals pull the plug with this
     window.__startCam=()=>new Promise(go=>{const r=new MediaRecorder(cam,{mimeType:'video/mp4;codecs=avc1.42E01F',videoBitsPerSecond:5e6});let chain=Promise.resolve();
       r.ondataavailable=e=>{if(e.data.size)chain=chain.then(()=>new Promise(ok=>{const f=new FileReader();f.onload=()=>{say('cam',[1,f.result.split(',')[1]]);ok()};f.readAsDataURL(e.data)}))};
       r.onstart=()=>{say('camstart',1);go()};r.start(2000);window.__stopCam=()=>new Promise(ok=>{r.onstop=()=>setTimeout(()=>chain.then(ok),200);r.stop()})})})();0`);
@@ -57,19 +59,44 @@ async function run({ app, win, fog, alsoTell }) {
 
   // 1. start the app for real
   await card('錄製：約 14 分鐘，一次做完', ['會開鏡頭。錄下來的東西只存在這台 Mac 的 Presage/app/private，不會上傳，也不會放進公開程式碼。', '影片裡只會出現你的臉部網格點，不會出現你的真實畫面。', '坐在平常用電腦的位置，燈開在臉的前面，開喇叭。手機先放旁邊。', '先把 Ollama、Chrome 和其他大程式關掉：這台 Mac 記憶體小，SDK 跟不上會中斷。想停隨時按 ⌘Q。'], '開始，並開啟鏡頭');
-  await js('document.getElementById("agree").click()'); await cue('正在準備鏡頭和訊號，請等一下');
-  const t0 = Date.now();
-  while (Date.now() - t0 < 90000) { if (await section() === 'welcome' && await notice()) return stop(await notice()); if (await section() === 'warm' && !(await notice())) break; await sleep(200); }
-  if (await section() !== 'warm' || await notice()) return stop(`等了 90 秒訊號還沒好：${await notice()}`);
 
-  const alive = async () => { if (!['run', 'warm'].includes(await section())) await stop(await notice() || 'app 中途停了'); };
-  if (!process.env.SKIP_FILM) {
+  // If the signal is lost for good, only the part being recorded is done again, three tries at most.
+  class Lost extends Error {}
+  const alive = async () => { if (!['run', 'warm'].includes(await section())) throw new Lost(await notice() || 'app 中途停了'); if (Date.now() - heard > 30000) { await js('document.getElementById("stop").click()'); throw new Lost('超過 30 秒沒有收到眼睛的訊號'); } };
+  const wait = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) { await alive(); await sleep(Math.min(500, Math.max(0, end - Date.now()))); } };
+  const part = async (name, go) => {
+    for (let n = 1; ; n++) {
+      try {
+        if (process.env.DROP === name && n === 1) setTimeout(() => js('window.__drop()'), Number(process.env.DROP_AFTER) || 45000);
+        return await go(n);
+      } catch (e) {
+        if (!(e instanceof Lost)) throw e;
+        log('lost', [name, n, e.message]); if (n >= 3) return stop(`${name} 試了三次都斷掉：${e.message}`);
+        await card('訊號斷了，只要重錄這一小段', [`原因：${e.message}`, '前面錄好的都還在。先把其他大程式關掉，再按下面的按鈕。'], '重錄這一段');
+      }
+    }
+  };
+  const ready = async () => { // consent, then wait until the SDK sees the eyes
+    heard = Date.now() + 60000;
+    if (['run', 'warm'].includes(await section())) return;
+    if (await section() === 'done') await js('document.getElementById("again").click()'); else await js('document.getElementById("agree").click()');
+    await cue('正在準備鏡頭和訊號，請等一下'); const t0 = Date.now();
+    while (Date.now() - t0 < 90000) { if (await section() === 'welcome' && await notice()) throw new Lost(await notice()); if (await section() === 'warm' && !(await notice())) { heard = Date.now(); return; } await sleep(200); }
+    throw new Lost(`等了 90 秒訊號還沒好：${await notice()}`);
+  };
+  const learned = async () => { while (await section() === 'warm') { await alive(); await sleep(200); } await alive(); };
+
   // 2. film
-  const rec = hide(new BrowserWindow({ width: 640, height: 400, show: false, webPreferences: prefs })); await rec.loadFile(path.join(__dirname, 'recorder.html'));
   ipcMain.handle('film:chunk', (_e, b) => fs.appendFileSync(path.join(dir, 'film.mp4'), Buffer.from(b)));
+  if (!process.env.SKIP_FILM) await part('film', async (n) => {
+  if (n > 1) { for (const f of ['film.mp4', 'events.jsonl']) if (fs.existsSync(path.join(dir, f))) fs.renameSync(path.join(dir, f), path.join(dir, `lost-${n - 1}-${f}`)); }
+  if (await section() === 'run') await js('document.getElementById("stop").click()'); await sleep(1500); // a retake begins with the learning step again
+  await ready(); restarts = 0;
+  const rec = hide(new BrowserWindow({ width: 640, height: 400, show: false, webPreferences: prefs })); await rec.loadFile(path.join(__dirname, 'recorder.html')); let twin;
+  try {
   const s = 1920 / W; const [cw, ch] = win.getContentSize(); const b = win.getBounds(); const d = 2;
   // Capturing a see-through window loses its transparency, so film a twin of the fog on black and add it as light.
-  const twin = hide(new BrowserWindow({ width: W * 0.75, height: H * 0.75, useContentSize: true, show: false, frame: false, backgroundColor: '#000000', webPreferences: { preload: path.join(app.getAppPath(), 'src/overlay-preload.js'), contextIsolation: true, backgroundThrottling: false } }));
+  twin = hide(new BrowserWindow({ width: W * 0.75, height: H * 0.75, useContentSize: true, show: false, frame: false, backgroundColor: '#000000', webPreferences: { preload: path.join(app.getAppPath(), 'src/overlay-preload.js'), contextIsolation: true, backgroundThrottling: false } }));
   await twin.loadFile(path.join(app.getAppPath(), 'src/renderer/overlay.html')); await twin.webContents.insertCSS('html,body{background:#000!important}'); alsoTell(twin);
   const targets = [win, twin]; // the page being read never changes, so one picture of it is enough
   const still = (await stage.webContents.capturePage()).toDataURL(); ses.setDisplayMediaRequestHandler((_r, ok) => ok({ video: targets.shift().webContents.mainFrame }));
@@ -78,38 +105,48 @@ async function run({ app, win, fog, alsoTell }) {
     { still, x: 0, y: 0, w: W * s, h: H * s },
     { x: (b.x - bounds.x) * s, y: (b.y - bounds.y) * s, w: cw * s, h: ch * s, cw: cw * d, ch: ch * d, frame: true },
     { x: 0, y: 0, w: W * s, h: H * s, cw: W * 1.5, ch: H * 1.5, fog: true }])})`, rec); log('film', started);
-  while (await section() === 'warm') await sleep(200);
-  if (await section() !== 'run') return stop(await notice());
-  const stare = async (to, hold = 900) => { const t = Date.now(); while (Date.now() - t < 26000 && await level() < to) await sleep(50); await sleep(hold); };
+  await learned();
+  const stare = async (to, hold = 900) => { const t = Date.now(); while (Date.now() - t < 26000 && await level() < to) { await alive(); await sleep(50); } await sleep(hold); };
   for (let i = 1; i <= 3; i++) {
     await alive();
     await cue(`第 ${i}／3 次：讀程式碼，忍住不眨眼，讓霧變濃。聽到「嗶」眨一下`); await stare(0.97); await beep(); await sleep(3500);
   }
-  await cue('再忍住一次不眨眼，聽到「嗶」把頭轉去看旁邊，別看螢幕'); await stare(0.6, 0); await beep(); await sleep(6000); await beep(1320);
-  await cue('看螢幕，隨便講話講 12 秒（講什麼都可以，聲音不會錄）'); await sleep(12000);
-  await cue('安靜，照平常讀程式碼、自然眨眼 20 秒'); await sleep(20000);
-  await alive(); log('filmend', await js('finish()', rec)); rec.destroy(); twin.destroy();
+  await cue('再忍住一次不眨眼，聽到「嗶」把頭轉去看旁邊，別看螢幕'); await stare(0.6, 0); await beep(); await wait(6000); await beep(1320);
+  await cue('看螢幕，隨便講話講 12 秒（講什麼都可以，聲音不會錄）'); await wait(12000);
+  await cue('安靜，照平常讀程式碼、自然眨眼 20 秒'); await wait(20000);
+  await alive(); if (restarts && n < 3) throw new Lost('拍到一半訊號重新連線過，畫面不能用');
+  log('filmend', await js('finish()', rec));
+  } finally { rec.destroy(); twin?.destroy(); }
+  });
   if (process.env.FILM_ONLY) return app.exit(0);
 
-  }
-  while (await section() === 'warm') await sleep(100);
-  await alive();
-
   // 3. a fresh clip to check the detector against, with the fog paused
-  await js('document.getElementById("pause").click()'); await js('window.__startCam()');
+  await part('clip', async (n) => {
+  if (n > 1 && fs.existsSync(path.join(dir, 'cam-1.mp4'))) fs.renameSync(path.join(dir, 'cam-1.mp4'), path.join(dir, `lost-${n - 1}-cam-1.mp4`));
+  await ready(); await learned(); restarts = 0;
+  if (await js('document.getElementById("pause").textContent') === 'Pause') await js('document.getElementById("pause").click()');
+  await js('window.__startCam()');
   for (const [act, title, lines, sec] of [
     ['read', '正常看下面這段文字，照平常眨眼', [READ], 30], ['beep', '聽到「嗶」就眨一下眼，共 10 次', [], 31],
     ['down', '低頭看鍵盤，不要閉眼', [], 6], ['up', '抬頭看螢幕', [], 4], ['down', '低頭看鍵盤，不要閉眼', [], 6], ['up', '抬頭看螢幕', [], 4],
     ['close', '閉上眼睛，聽到聲音再張開', [], 3], ['open', '張開眼睛', [], 4], ['aloud', '把這段文字唸出聲音', [READ], 15]]) {
     log('phase', act); await card(title, lines, null); if (act === 'open') await beep(1320);
-    if (act === 'beep') { await sleep(1500 / K); for (let i = 0; i < 10; i++) { await beep(); await sleep(2900 / K); } } else await sleep(sec * 1000 / K);
+    if (act === 'beep') { await sleep(1500 / K); for (let i = 0; i < 10; i++) { await beep(); await wait(2900 / K); } } else await wait(sec * 1000 / K);
   }
-  log('phase', 'end'); await js('window.__stopCam()'); await js('document.getElementById("stop").click()'); await sleep(1500);
+  log('phase', 'end'); await js('window.__stopCam()'); if (restarts && n < 3) throw new Lost('錄到一半訊號重新連線過');
+  });
 
   // 4. fog off, on, on, off
+  await part('test', async () => {
+  await ready(); await learned(); await js('document.getElementById("stop").click()'); await sleep(1500);
   await card('最後一段：8 分鐘，做你平常的事', ['請讀東西（網頁、小說、漫畫都可以），8 分鐘都做同一件事。', '畫面有時候會起霧，有時候不會，照平常眨眼就好，不用特別配合。', '準備好要讀的東西再按。臉要在鏡頭裡。'], '開始 8 分鐘');
-  stage.hide(); cueWin.hide(); win.setAlwaysOnTop(false); const doneLine = new Promise((r) => { win.webContents.on('console-message', (e) => { if (e.message.startsWith('@@["done",{"test":true')) r(); }); });
-  await js('document.getElementById("selftest").click()'); await doneLine; await sleep(800);
+  stage.hide(); cueWin.hide(); win.setAlwaysOnTop(false);
+  heard = Date.now() + 60000;
+  try {
+    await js('document.getElementById("selftest").click()'); for (let i = 0; i < 100 && await section() === 'done'; i++) await sleep(200);
+    while (await section() !== 'done') { await alive(); await sleep(500); }
+  } finally { if (!TRIAL) stage.show(); cueWin.show(); }
+  }); await sleep(800);
   fs.writeFileSync(path.join(dir, 'result.png'), (await win.webContents.capturePage()).toPNG());
   log('complete', await js('document.querySelector("main section:not([hidden])").innerText')); console.log('saved in', dir);
   if (TRIAL) return app.exit(0);
