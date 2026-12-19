@@ -138,7 +138,7 @@ function render(wasTest) {
     const s = session.summary((p) => !p.warm); const r = per(s);
     $('donetitle').textContent = r == null ? 'That was too short to measure.' : kind === 'demo' ? `In this recording: about ${r} blinks a minute.` : `You blinked about ${r} times a minute.`;
     $('donetext').textContent = r == null ? 'Keep a session going for a minute or more.' : s.foggedMs < 100 ? 'The fog never had to come.' : `There was fog on your screen for ${secs(s.foggedMs)}. ${s.wipes === 0 ? 'It lifted without a blink.' : s.wipes === 1 ? 'A blink wiped it away once.' : `Blinks wiped it away ${s.wipes} times.`}`;
-    facts([['Longest wait between blinks', secs(s.longestMs)], ['Time with your eyes in view', clock(s.watchedMs)]]);
+    facts([['Longest time without a blink', secs(s.longestMs)], ['Time with your eyes in view', clock(s.watchedMs)]]);
   }
   const all = session.summary((p) => !p.warm);
   $('chartbox').hidden = !all.gaps.length;
