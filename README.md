@@ -7,7 +7,7 @@ A desktop app built on the [Presage SmartSpectra SDK](https://presagetech.com/do
 ## See it without a key or a camera
 
 ```bash
-git clone <this repo> && cd blink-fog
+git clone https://github.com/arasakaxx/blink-fog && cd blink-fog
 npm install
 npm run demo
 ```
