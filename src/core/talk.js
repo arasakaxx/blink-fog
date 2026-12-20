@@ -1,7 +1,7 @@
 // Smooths the SDK's talking flag, which flickers on for a few frames when a mouth just moves.
-// Talking = the flag was on for at least half of the last two seconds; it then holds for two more.
+// Talking = the flag was on for at least 30% of the last two seconds (quiet talking hardly moves the lips); it then holds for two more.
 const WINDOW_MS = 2000;
-const SHARE = 0.5;
+const SHARE = 0.3;
 const HOLD_MS = 2000;
 
 class TalkGate {

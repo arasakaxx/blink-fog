@@ -1,6 +1,6 @@
 // Three interchangeable sources. Each calls back with:
 //   sample({ t, o, points })  eye openness at t (ms), points = face landmarks when live
-//   flag(t)                   the SDK's own blink flag switched on (only the measuring tools use it)
+//   flag(t)                   the SDK's own blink flag switched on
 //   talk(t, on)               the SDK's talking flag, every frame
 //   status({ ok, text })      can we see the eyes right now, and if not, what to do
 //   error(text, badKey)       it has stopped for good

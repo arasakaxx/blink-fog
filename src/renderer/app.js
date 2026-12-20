@@ -1,4 +1,5 @@
 const { BlinkDetector } = require('../core/blink.js');
+const { BlinkCounter } = require('../core/counter.js');
 const { FogEngine, startGapFrom, rhythmOf } = require('../core/fog.js');
 const { Session } = require('../core/session.js');
 const { TalkGate } = require('../core/talk.js');
@@ -17,7 +18,7 @@ const clock = (ms) => `${Math.floor(Math.max(0, ms) / 60000)}:${String(Math.floo
 
 let source = null; let kind = 'live'; // live, demo, or timer (no camera)
 let phase = 'welcome'; let phaseAt = 0; let paused = false; let pausedAt = 0;
-let detector; let talk = new TalkGate(); let talkAt = -Infinity; let engine; let session; let start = { ms: 6000, own: false };
+let detector; let counter; let talk = new TalkGate(); let talkAt = -Infinity; let engine; let session; let start = { ms: 6000, own: false };
 let eye = { open: 1, points: null, at: 0 }; let status = { ok: false, text: '' };
 let test = null; let showCamera = false; let demoOnly = false;
 let turn = 0; let closing = null; // every session has a number; anything still arriving from an older one is ignored
@@ -40,19 +41,17 @@ const on = {
     const event = detector.push(s.t, s.o);
     const level = detector.openLevel();
     eye = { open: s.o == null || !level ? 1 : Math.min(1.15, s.o / level), points: s.points || null, at: now }; tell('sample', [s.t, s.o]);
-    if (event) { blinked(now); tell('blink', event); }
+    if (event) { if (counter.lids(event)) blinked(now, 'lids'); tell('blink', event); }
   },
-  flag() {
-    tell('flag', performance.now());
-  },
+  flag(t) { tell('flag', t); if (!detector.shut && counter.flag(t)) blinked(performance.now(), 'flag'); },
   talk(t, flag) { tell('talk', [t, flag]); talk.push(t, flag); if (talk.talking(t)) talkAt = performance.now(); },
   status(s) { status = s; },
   restart() { tell('restart', performance.now()); },
   error(text, badKey) { fail(text, badKey); },
 };
 
-function blinked(now) {
-  if (paused) return;
+function blinked(now, by) {
+  tell('counted', { by, at: Date.now() }); if (paused) return;
   const wiped = phase === 'run' && engine ? engine.blink(now) : 0;
   session?.blink(now, wiped);
   if (wiped > 0.02) api.wipe(wiped);
@@ -70,7 +69,7 @@ function halt() {
 }
 
 async function begin(which) {
-  halt(); const id = turn; notice(''); kind = which; detector = new BlinkDetector(); talk = new TalkGate(); talkAt = -Infinity; session = new Session();
+  halt(); const id = turn; notice(''); kind = which; detector = new BlinkDetector(); counter = new BlinkCounter(); talk = new TalkGate(); talkAt = -Infinity; session = new Session();
   if (kind === 'live' && demoOnly) return fail('This window only plays the recording. Close it and run “npm start” to use your own eyes.');
   if (kind === 'timer') { start = { ms: 6000, own: false }; return run(); }
   if (kind === 'demo') { // the recording's own first thirty seconds stand in for the learning step

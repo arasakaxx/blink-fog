@@ -32,6 +32,7 @@ Built and tested on one Apple silicon Mac, with Node 26 and Electron 45. The SDK
 | The SDK's 478 face points arrive about 30 times a second | `src/renderer/signals.js` |
 | Lid gap divided by eye width gives "how open are the eyes" | `src/core/eye.js` |
 | A quick dip and return is a blink. Lids that drop and stay down are a lowered gaze, not a blink | `src/core/blink.js` |
+| The SDK's own blink flag counts too. Either one is enough, and a blink both report counts once | `src/core/counter.js` |
 | Your own waits between blinks set when the fog starts (4 to 10 seconds) | `src/core/fog.js` |
 | The SDK's talking signal holds the fog off during a conversation | `src/core/talk.js` |
 | The fog, drawn over every screen, never takes a click | `src/renderer/overlay.js` |

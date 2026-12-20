@@ -1,5 +1,5 @@
 // npm run score : works out every number in the write-up again from the files in results/.
-const fs = require('fs'); const path = require('path'); const { BlinkDetector } = require('../src/core/blink.js'); const { TalkGate } = require('../src/core/talk.js');
+const fs = require('fs'); const path = require('path'); const { BlinkDetector } = require('../src/core/blink.js'); const { BlinkCounter } = require('../src/core/counter.js'); const { TalkGate } = require('../src/core/talk.js');
 const dir = path.join(__dirname, '..', 'results'); const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? Math.round(s[Math.floor((s.length - 1) * p)]) : null; };
 function match(name, C, events) { // an event belongs to a counted blink if it starts 0.2 s before to 0.7 s after it, which is generous to a detector that answers late. Eyes shut on purpose count neither way.
   const used = new Set(); const miss = []; const lag = []; const minutes = (C.samples.at(-1)[0] - C.from) / 60;
@@ -8,9 +8,10 @@ function match(name, C, events) { // an event belongs to a counted blink if it s
   console.log(`  ${name}: ${n - miss.length} of ${n} (${Math.round(100 * (n - miss.length) / n)}%), ${extra.length} extra (${(extra.length / minutes).toFixed(1)} a minute)${lag.length ? `, lids start closing -> decided: median ${q(lag, 0.5)} ms, 95% under ${q(lag, 0.95)} ms` : ''}\n    missed at ${miss.join(' ') || '-'} s; extra at ${extra.join(' ') || '-'} s`);
 }
 for (const f of fs.readdirSync(dir).filter((x) => /^clip-\d+\.json$/.test(x)).sort()) {
-  const C = JSON.parse(fs.readFileSync(path.join(dir, f))); const d = new BlinkDetector(); const ours = [];
-  for (const [t, o] of C.samples) { const e = d.push(t * 1000, o); if (e && !e.rest) ours.push({ t: e.start / 1000, seen: e.end / 1000 }); }
-  console.log(`${f}: ${C.truth.length} blinks counted frame by frame`); match('SmartSpectra blink flag', C, C.sdkBlinks.map((t) => ({ t }))); match('lid gap from its face points', C, ours);
+  const C = JSON.parse(fs.readFileSync(path.join(dir, f))); const d = new BlinkDetector(); const ours = []; const c = new BlinkCounter(); const both = [];
+  const flags = [...C.sdkBlinks]; const flagsTo = (t) => { while (flags.length && flags[0] <= t) { const f = flags.shift(); if (c.flag(f * 1000)) both.push({ t: f, seen: f }); } };
+  for (const [t, o] of C.samples) { flagsTo(t); const e = d.push(t * 1000, o); if (!e) continue; const b = { t: e.start / 1000, seen: e.end / 1000 }; if (!e.rest) ours.push(b); if (c.lids(e)) both.push(b); }
+  console.log(`${f}: ${C.truth.length} blinks counted frame by frame`); match('SmartSpectra blink flag', C, C.sdkBlinks.map((t) => ({ t }))); match('lid gap from its face points', C, ours); match('either one, as the app counts', C, both);
   if (C.talking) for (const [i, [act, from]] of C.phases.entries()) { const to = C.phases[i + 1]?.[1]; if (to == null) continue; const g = new TalkGate(); let on = 0; let n = 0; for (const [t, v] of C.talking) { if (t > to) break; g.push(t * 1000, v); if (t >= from) { n++; if (g.talking(t * 1000)) on++; } } console.log(`  talking gate, "${act}": on ${Math.round(100 * on / Math.max(1, n))}% of the time`); }
 }
 const live = path.join(dir, 'live-delay.json');

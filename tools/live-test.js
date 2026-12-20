@@ -10,7 +10,7 @@ module.exports = async ({ app, win, fog }) => {
   const js = (c, w = win) => w.webContents.executeJavaScript(c); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = []; for (const w of [win, fog()]) w.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message); });
   await sleep(1500);
-  await js(`window.__frames=[];window.__blinks=[];addEventListener('blinkfog:blink',e=>__blinks.push({at:Date.now(),ms:e.detail.ms,rest:!!e.detail.rest}));
+  await js(`window.__frames=[];window.__blinks=[];addEventListener('blinkfog:counted',e=>__blinks.push({at:Date.now(),by:e.detail.by}));
     const gum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia=async(c)=>{const s=await gum(c);const v=document.createElement('video');v.muted=true;v.srcObject=s.clone();v.play();
       const k=document.createElement('canvas');k.width=480;k.height=40;const g=k.getContext('2d',{willReadFrequently:true});

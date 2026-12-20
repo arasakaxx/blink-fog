@@ -26,10 +26,10 @@ async function run({ app, win, fog }) {
     { kind: 'consent', dur: 6.5, skip: 210 / win.getContentSize()[1], src: `file://${welcome}`, caps: [[0.2, 'It asks first. No picture is saved, and no picture leaves this computer.']] },
     { kind: 'film', dur: 6, ...cut('warm', 0.6, 6), caps: [[0.2, 'For 40 seconds it learns how long I usually wait between blinks.']] },
     { kind: 'signal', dur: len, ...cut('sig', sig, len), pane, t0: sig, samples: S.filter((s) => s[0] > sig - 10 && s[0] < sig + len + 1), blinks: B, hi,
-      code: ['// SmartSpectra, live, on this computer', "sdk.on('metrics', (buf) => {", '  const { face } = decodeMetrics(buf);', '  for (const p of face.landmarks)', '    detector.push(p.timestamp,', '      lidGap(p) / eyeWidth(p));', '  for (const k of face.talking)', '    talk.push(k.timestamp, k.detected);', '});'],
+      code: ['// SmartSpectra, live, on this computer', "sdk.on('metrics', (buf) => {", '  const { face } = decodeMetrics(buf);', '  for (const p of face.landmarks)', '    detector.push(p.timestamp,', '      lidGap(p) / eyeWidth(p));', '  for (const b of face.blinking)', '    if (b.detected) counter.flag(b.timestamp);', '});'],
       caps: [[0.2, 'SmartSpectra finds 478 points on my face, live.'], [4.8, 'I use them to measure the gap between my eyelids.'], [9.8, 'A quick dip is a blink. Lids that stay low mean I’m looking down.']] },
-    ...(look ? [{ kind: 'film', dur: 6.4, ...cut('look', look - 1.6, 6.4), caps: [[0.2, 'Look away and the fog lifts by itself.']] }] : []),
-    ...(talk && R.talkWorked ? [{ kind: 'film', dur: 7, ...cut('talk', talk + 4, 7), caps: [[0.2, 'Talk and it waits. Nobody wants fog on a video call.']] }] : []),
+    ...(look ? [{ kind: 'film', dur: 6.4, ...cut('look', look - 1.6, 6.4), caps: [[0.2, 'I look away, and the fog waits for me.']] }] : []),
+    ...(talk && R.talkWorked ? [{ kind: 'film', dur: 7, ...cut('talk', talk + 6, 7), caps: [[0.2, 'Talk and it waits. Nobody wants fog on a video call.']] }] : []),
     ...R.charts.map((c) => ({ kind: 'bars', dur: c.dur || 7, ...c })),
     { kind: 'title', dur: 4.5, head: 'Blink Fog', sub: 'Built with Presage SmartSpectra. Face points only, no picture kept.', sub2: 'A reminder, not a medical tool.' },
   ];
